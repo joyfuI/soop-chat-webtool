@@ -7,6 +7,7 @@ import { cors } from 'hono/cors';
 import {
   AuthenticationError,
   authenticateNode,
+  BroadcastOfflineError,
   RestrictedRoomError,
   resolveNodeChannel,
   serializeChannelResolutionError,
@@ -14,6 +15,7 @@ import {
 import * as z from 'zod';
 
 import { decryptAuthTicket, encryptAuthTicket } from './auth-cookie.ts';
+import { resolveLivePlayback } from './live.ts';
 import { zValidator } from './validator-wrapper.ts';
 
 const AUTH_COOKIE_NAME = '__Host-soop-auth';
@@ -44,6 +46,10 @@ app.use(
 );
 
 const handleError = (e: unknown, c: Context) => {
+  if (e instanceof BroadcastOfflineError) {
+    return c.json(serializeChannelResolutionError(e), 404);
+  }
+
   console.error(e);
 
   if (e instanceof AuthenticationError) {
@@ -54,6 +60,18 @@ const handleError = (e: unknown, c: Context) => {
     serializeChannelResolutionError(e),
     e instanceof RestrictedRoomError ? 403 : 503,
   );
+};
+
+const getAuthTicket = async (c: Context<{ Bindings: CloudflareBindings }>) => {
+  const encrypted = getCookie(c, AUTH_COOKIE_NAME);
+  if (!encrypted) {
+    return undefined;
+  }
+  const ticket = await decryptAuthTicket(encrypted, c.env.AUTH_COOKIE_KEY);
+  if (!ticket) {
+    throw new AuthenticationError('SOOP login session is invalid.');
+  }
+  return ticket;
 };
 
 const route = app
@@ -87,14 +105,7 @@ const route = app
       const { streamerId, roomPassword } = c.req.valid('json');
       c.header('Cache-Control', 'no-store');
       try {
-        const encryptedAuthTicket = getCookie(c, AUTH_COOKIE_NAME);
-        const authTicket = encryptedAuthTicket
-          ? await decryptAuthTicket(encryptedAuthTicket, c.env.AUTH_COOKIE_KEY)
-          : undefined;
-        if (encryptedAuthTicket && !authTicket) {
-          throw new AuthenticationError('SOOP login session is invalid.');
-        }
-
+        const authTicket = await getAuthTicket(c);
         const channel = await resolveNodeChannel(streamerId, {
           signal: c.req.raw.signal,
           ...(roomPassword === undefined ? {} : { roomPassword }),
@@ -106,6 +117,52 @@ const route = app
         return c.json(channel, 200);
       } catch (e) {
         return handleError(e, c);
+      }
+    },
+  )
+  .post(
+    '/live',
+    zValidator(
+      'json',
+      z.object({
+        streamerId: z.string().trim().min(1),
+        roomPassword: z.string().min(1).optional(),
+      }),
+    ),
+    async (c) => {
+      const { streamerId, roomPassword } = c.req.valid('json');
+      c.header('Cache-Control', 'no-store');
+      try {
+        const authTicket = await getAuthTicket(c);
+        const playback = await resolveLivePlayback(streamerId, {
+          roomPassword,
+          authTicket,
+          signal: c.req.raw.signal,
+        });
+        return c.json(playback, 200);
+      } catch (e) {
+        if (
+          e instanceof AuthenticationError ||
+          e instanceof BroadcastOfflineError
+        ) {
+          return handleError(e, c);
+        }
+        if (e instanceof RestrictedRoomError) {
+          return c.json(
+            {
+              ...serializeChannelResolutionError(e),
+              watchUrl: `https://play.sooplive.com/${encodeURIComponent(streamerId)}`,
+            },
+            403,
+          );
+        }
+        return c.json(
+          {
+            code: 'LIVE_PLAYBACK_UNAVAILABLE',
+            message: 'Failed to resolve SOOP live playback.',
+          },
+          503,
+        );
       }
     },
   )
