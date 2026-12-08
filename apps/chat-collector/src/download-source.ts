@@ -27,12 +27,16 @@ export function sqliteDownload(
     temporaryDirectory ?? mkdtempSync(join(tmpdir(), 'soop-chat-collector-'));
   const path = join(directory, 'broadcast.sqlite');
   const cleanup = () => {
-    if (temporaryDirectory) return;
+    if (temporaryDirectory) {
+      return;
+    }
     for (const suffix of ['', '-journal', '-wal', '-shm']) {
       try {
         unlinkSync(`${path}${suffix}`);
       } catch (error) {
-        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+        if ((error as NodeJS.ErrnoException).code !== 'ENOENT') {
+          throw error;
+        }
       }
     }
     rmdirSync(directory);
@@ -51,7 +55,9 @@ export function sqliteDownload(
         'INSERT INTO broadcasts SELECT * FROM source.broadcasts WHERE broadcast_no = ?',
       )
       .run(broadcast.broadcast_no);
-    if (!result.changes) throw new ApiError(404, '방송을 찾을 수 없습니다.');
+    if (!result.changes) {
+      throw new ApiError(404, '방송을 찾을 수 없습니다.');
+    }
     db.prepare(
       'INSERT INTO events SELECT * FROM source.events WHERE broadcast_no = ? ORDER BY id',
     ).run(broadcast.broadcast_no);
@@ -86,8 +92,9 @@ export function csvDownload(
       !db
         .prepare('SELECT 1 FROM broadcasts WHERE broadcast_no = ?')
         .get(broadcast.broadcast_no)
-    )
+    ) {
       throw new ApiError(404, '방송을 찾을 수 없습니다.');
+    }
     const statement = db.prepare(
       'SELECT * FROM events WHERE broadcast_no = ? ORDER BY id',
     );
@@ -106,7 +113,9 @@ export function csvDownload(
                 return `"${value.replaceAll('"', '""')}"`;
               })
               .join(',')}\r\n`;
-            if (++count % 256 === 0) await setImmediate();
+            if (++count % 256 === 0) {
+              await setImmediate();
+            }
           }
         } finally {
           cleanup();

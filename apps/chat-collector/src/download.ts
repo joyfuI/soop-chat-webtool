@@ -14,11 +14,15 @@ export async function downloadBroadcast(
 ): Promise<{ stream: PassThrough; finished: Promise<void> }> {
   let directory: string | undefined;
   const cleanup = async () => {
-    if (!directory) return;
+    if (!directory) {
+      return;
+    }
     for (const suffix of ['', '-journal', '-wal', '-shm']) {
       await unlink(join(directory, `broadcast.sqlite${suffix}`)).catch(
         (error: NodeJS.ErrnoException) => {
-          if (error.code !== 'ENOENT') throw error;
+          if (error.code !== 'ENOENT') {
+            throw error;
+          }
         },
       );
     }
@@ -27,8 +31,9 @@ export async function downloadBroadcast(
   };
   try {
     signal.throwIfAborted();
-    if (format === 'db')
+    if (format === 'db') {
       directory = await mkdtemp(join(tmpdir(), 'soop-chat-collector-'));
+    }
     signal.throwIfAborted();
   } catch (error) {
     await cleanup();
@@ -56,8 +61,9 @@ export async function downloadBroadcast(
       };
       signal.addEventListener('abort', abort, { once: true });
       stream.once('close', () => {
-        if (child.exitCode === null && child.signalCode === null)
+        if (child.exitCode === null && child.signalCode === null) {
           child.kill('SIGKILL');
+        }
       });
       child.once('error', () => {
         failure = new ApiError(500, '다운로드 프로세스를 실행할 수 없습니다.');
@@ -71,7 +77,9 @@ export async function downloadBroadcast(
           message?: string;
         }) => {
           if (result.ready) {
-            if (signal.aborted) return;
+            if (signal.aborted) {
+              return;
+            }
             ready = true;
             child.stdout?.pipe(stream, { end: false });
             resolve({ stream, finished });
@@ -88,30 +96,39 @@ export async function downloadBroadcast(
         signal.removeEventListener('abort', abort);
         void cleanup()
           .then(() => {
-            if (code !== 0)
+            if (code !== 0) {
               failure ??= new ApiError(
                 500,
                 '다운로드 프로세스가 종료되었습니다.',
               );
-            if (!ready)
+            }
+            if (!ready) {
               reject(
                 failure ?? new ApiError(500, '다운로드를 준비하지 못했습니다.'),
               );
-            if (failure) stream.destroy(failure);
-            else stream.end();
+            }
+            if (failure) {
+              stream.destroy(failure);
+            } else {
+              stream.end();
+            }
           })
           .catch(() => {
             const error = new ApiError(
               500,
               '다운로드 임시 파일 정리에 실패했습니다.',
             );
-            if (!ready) reject(error);
+            if (!ready) {
+              reject(error);
+            }
             stream.destroy(error);
           })
           .finally(complete);
       });
       child.send({ path, broadcast, format, directory });
-      if (signal.aborted) abort();
+      if (signal.aborted) {
+        abort();
+      }
     });
   } catch (error) {
     await cleanup();

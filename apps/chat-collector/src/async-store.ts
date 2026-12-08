@@ -46,10 +46,13 @@ class StoreWorker {
           return;
         }
         const request = this.pending.get(message.id);
-        if (!request) return;
+        if (!request) {
+          return;
+        }
         this.pending.delete(message.id);
-        if (message.ok) request.resolve(message.value);
-        else
+        if (message.ok) {
+          request.resolve(message.value);
+        } else {
           request.reject(
             new StorageError(
               message.statusCode,
@@ -57,17 +60,21 @@ class StoreWorker {
               message.details,
             ),
           );
+        }
       });
       const fail = (details: StorageErrorDetails) => {
-        if (this.failure) return;
+        if (this.failure) {
+          return;
+        }
         this.failure = new StorageError(
           500,
           'DB 워커가 종료되었습니다.',
           details,
         );
         reject(this.failure);
-        for (const request of this.pending.values())
+        for (const request of this.pending.values()) {
           request.reject(this.failure);
+        }
         this.pending.clear();
       };
       this.worker.on('error', (error) =>
@@ -81,7 +88,9 @@ class StoreWorker {
   }
 
   call<T>(method: string, args: unknown[] = []): Promise<T> {
-    if (this.failure) return Promise.reject(this.failure);
+    if (this.failure) {
+      return Promise.reject(this.failure);
+    }
     return new Promise((resolve, reject) => {
       const id = ++this.sequence;
       this.pending.set(id, { resolve: (value) => resolve(value as T), reject });
@@ -169,11 +178,15 @@ export class AsyncStore {
   }
 
   private metadataWorker() {
-    if (this.metadata) return this.metadata;
+    if (this.metadata) {
+      return this.metadata;
+    }
     const worker = new StoreWorker(
       { dataDir: this.dataDir, secretKey: this.secretKey },
       () => {
-        if (this.metadata === worker) this.metadata = undefined;
+        if (this.metadata === worker) {
+          this.metadata = undefined;
+        }
       },
     );
     this.metadata = worker;
@@ -181,7 +194,9 @@ export class AsyncStore {
   }
 
   private queueWorker() {
-    if (this.queueReady) return this.queueReady;
+    if (this.queueReady) {
+      return this.queueReady;
+    }
     const worker = new StoreWorker(
       { dataDir: this.dataDir, queue: true },
       () => {
@@ -199,7 +214,9 @@ export class AsyncStore {
           source: string;
           streamers: string[];
         }>('queueState');
-        for (const id of streamers) this.scheduleDrain(id);
+        for (const id of streamers) {
+          this.scheduleDrain(id);
+        }
         return { worker, source };
       } catch (error) {
         await worker.close().catch(() => worker.worker.terminate());
@@ -213,11 +230,14 @@ export class AsyncStore {
     id: string,
     canonicalKnown = false,
   ): Promise<StoreWorker> {
-    if (this.closing)
+    if (this.closing) {
       return Promise.reject(new ApiError(503, 'DB를 종료하고 있습니다.'));
+    }
     const key = id.toLowerCase();
     const current = this.streamers.get(key);
-    if (current) return current;
+    if (current) {
+      return current;
+    }
     // ponytail: retain one worker per used streamer; use a bounded pool if memory becomes limiting.
     const pending = (async () => {
       const canonical = canonicalKnown
@@ -226,7 +246,9 @@ export class AsyncStore {
       const worker = new StoreWorker(
         { dataDir: this.dataDir, streamerId: canonical },
         () => {
-          if (this.streamers.get(key) === pending) this.streamers.delete(key);
+          if (this.streamers.get(key) === pending) {
+            this.streamers.delete(key);
+          }
         },
       );
       try {
@@ -239,7 +261,9 @@ export class AsyncStore {
     })();
     this.streamers.set(key, pending);
     void pending.catch(() => {
-      if (this.streamers.get(key) === pending) this.streamers.delete(key);
+      if (this.streamers.get(key) === pending) {
+        this.streamers.delete(key);
+      }
     });
     return pending;
   }
@@ -261,22 +285,26 @@ export class AsyncStore {
   }
 
   private read<T>(method: string, ...args: unknown[]): Promise<T> {
-    if (this.closing)
+    if (this.closing) {
       return Promise.reject(new ApiError(503, 'DB를 종료하고 있습니다.'));
+    }
     const worker = this.metadataWorker();
     return this.track(worker.ready.then(() => worker.call<T>(method, args)));
   }
 
   private write<T>(id: string, action: () => Promise<T>): Promise<T> {
-    if (this.closing)
+    if (this.closing) {
       return Promise.reject(new ApiError(503, 'DB를 종료하고 있습니다.'));
+    }
     const key = id.toLowerCase();
     const previous = this.writes.get(key);
     const request = previous ? previous.catch(() => {}).then(action) : action();
     this.writes.set(key, request);
     void request
       .finally(() => {
-        if (this.writes.get(key) === request) this.writes.delete(key);
+        if (this.writes.get(key) === request) {
+          this.writes.delete(key);
+        }
       })
       .catch(() => {});
     return this.track(request);
@@ -347,13 +375,15 @@ export class AsyncStore {
           ),
         );
         const matches = broadcasts.filter((b) => b !== undefined);
-        if (!matches.length)
+        if (!matches.length) {
           throw new ApiError(404, '방송을 찾을 수 없습니다.');
-        if (matches.length > 1)
+        }
+        if (matches.length > 1) {
           throw new ApiError(
             409,
             '여러 스트리머 DB에 같은 방송 번호가 있습니다.',
           );
+        }
         return matches[0] as Broadcast;
       })(),
     );
@@ -375,8 +405,9 @@ export class AsyncStore {
         typeof event.type !== 'string' ||
         typeof event.opcode !== 'string' ||
         typeof event.raw.flags !== 'string'
-      )
+      ) {
         throw new Error('이벤트 데이터가 올바르지 않습니다.');
+      }
       return this.enqueue(id, {
         broadcastNo: no,
         event: {
@@ -402,11 +433,12 @@ export class AsyncStore {
   }
 
   private enqueue(id: string, entry: QueuedWrite) {
-    if (this.closing)
+    if (this.closing) {
       return Promise.reject(new ApiError(503, 'DB를 종료하고 있습니다.'));
+    }
     const key = id.toLowerCase();
     const count = this.unpersisted.get(key) ?? 0;
-    if (count >= PENDING_WRITE_LIMIT)
+    if (count >= PENDING_WRITE_LIMIT) {
       return Promise.reject(
         new StorageError(503, '디스크 대기열 기록이 지연되고 있습니다.', {
           errorCode: 'QUEUE_LIMIT_EXCEEDED',
@@ -414,6 +446,7 @@ export class AsyncStore {
           writeLimit: PENDING_WRITE_LIMIT,
         }),
       );
+    }
     this.unpersisted.set(key, count + 1);
     const current = this.ingress.get(key);
     if (current && !current.sealed) {
@@ -438,9 +471,14 @@ export class AsyncStore {
           .finally(() => {
             const remaining =
               (this.unpersisted.get(key) ?? 0) - batch.entries.length;
-            if (remaining) this.unpersisted.set(key, remaining);
-            else this.unpersisted.delete(key);
-            if (this.ingress.get(key) === batch) this.ingress.delete(key);
+            if (remaining) {
+              this.unpersisted.set(key, remaining);
+            } else {
+              this.unpersisted.delete(key);
+            }
+            if (this.ingress.get(key) === batch) {
+              this.ingress.delete(key);
+            }
           }),
       ),
     };
@@ -450,7 +488,9 @@ export class AsyncStore {
 
   private scheduleDrain(id: string) {
     this.dirty.add(id);
-    if (this.drains.has(id) || this.retries.has(id)) return;
+    if (this.drains.has(id) || this.retries.has(id)) {
+      return;
+    }
     this.drains.set(id, this.track(this.drain(id)));
   }
 
@@ -464,7 +504,9 @@ export class AsyncStore {
           const { worker, source } = await this.queueWorker();
           const entries = await worker.call<QueuedEntry[]>('nextWrites', [id]);
           const last = entries.at(-1);
-          if (!last) return false;
+          if (!last) {
+            return false;
+          }
           await this.streamerRequest<void>(
             id,
             'applyQueuedWrites',
@@ -474,11 +516,15 @@ export class AsyncStore {
           await worker.call('discardWrites', [id, last.id]);
           return true;
         });
-        if (applied) this.dirty.add(id);
+        if (applied) {
+          this.dirty.add(id);
+        }
         this.drainErrors.delete(id);
       } while (this.dirty.has(id));
     } catch (error) {
-      if (!this.drainErrors.has(id)) this.reportDrainError(id, error);
+      if (!this.drainErrors.has(id)) {
+        this.reportDrainError(id, error);
+      }
       this.drainErrors.add(id);
       if (!this.shutdown.signal.aborted) {
         const retry = setTimeout(() => {
@@ -503,8 +549,9 @@ export class AsyncStore {
           key,
           broadcast.broadcast_no,
         ])
-      )
+      ) {
         throw new ApiError(409, '이 방송의 채팅을 저장 중입니다.');
+      }
       const path = await this.databasePath(broadcast.streamer_id);
       await runDatabaseJob(
         { operation: 'delete', path, broadcastNo: broadcast.broadcast_no },
@@ -521,16 +568,22 @@ export class AsyncStore {
         this.ingress.get(key)?.saved ??
         this.drains.get(key) ??
         this.writes.get(key);
-      if (!pending) return;
+      if (!pending) {
+        return;
+      }
       await pending.catch(() => {});
     }
   }
   async flush() {
-    while (this.requests.size) await Promise.allSettled([...this.requests]);
+    while (this.requests.size) {
+      await Promise.allSettled([...this.requests]);
+    }
   }
   async close() {
     this.shutdown.abort();
-    for (const timer of this.retries.values()) clearTimeout(timer);
+    for (const timer of this.retries.values()) {
+      clearTimeout(timer);
+    }
     this.retries.clear();
     await this.flush();
     this.closing = true;

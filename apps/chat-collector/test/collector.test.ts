@@ -85,8 +85,9 @@ class FakeChat extends SoopChat {
     };
   }
   emit<K extends SoopChatEventType>(type: K, value: SoopChatEventMap[K]) {
-    for (const listener of this.listeners.get(type) ?? [])
+    for (const listener of this.listeners.get(type) ?? []) {
       listener(value as never);
+    }
   }
   transition(current: ConnectionState) {
     const previous = this.currentState;
@@ -164,7 +165,9 @@ async function fixture(
   };
   const context = await open();
   t.after(async () => {
-    for (const current of contexts.reverse()) await current.app.close();
+    for (const current of contexts.reverse()) {
+      await current.app.close();
+    }
     assert.equal(dirname(resolve(dataDir)), resolve(tmpdir()));
     rmSync(dataDir, {
       recursive: true,
@@ -230,7 +233,9 @@ test('blocked SQLite writes keep control APIs responsive and stop drains ordered
       f.call('POST', '/api/collection/start/user123'),
       f.call('POST', '/api/collection/stop/other123'),
     ]);
-    for (const response of responses) assert.equal(response.statusCode, 200);
+    for (const response of responses) {
+      assert.equal(response.statusCode, 200);
+    }
     assert.ok(
       Date.now() - started < 1500,
       'control APIs must finish while the DB write lock is held',
@@ -259,8 +264,9 @@ test('blocked SQLite writes keep control APIs responsive and stop drains ordered
   await f.call('POST', '/api/collection/start/user123');
   await flush();
   const beforeShutdown = f.store.findBroadcast('1001').event_count;
-  for (let index = 0; index < 100; index++)
+  for (let index = 0; index < 100; index++) {
     f.chats.at(-1)?.emit('event', event());
+  }
   const path = f.store.databasePath('user123');
   await f.app.close();
   const reader = new DatabaseSync(path, { readOnly: true });
@@ -297,7 +303,9 @@ test('a new broadcast connects and journals more than 10,000 events while SQLite
     broadcastNo = '1002';
     const connected = new Promise<void>((resolve) => {
       const off = chat.on('stateChange', ({ current }) => {
-        if (current !== 'connected') return;
+        if (current !== 'connected') {
+          return;
+        }
         off();
         resolve();
       });
@@ -310,7 +318,9 @@ test('a new broadcast connects and journals more than 10,000 events while SQLite
       '1002',
     );
     for (let batch = 0; batch < 11; batch++) {
-      for (let index = 0; index < 999; index++) chat.emit('event', event());
+      for (let index = 0; index < 999; index++) {
+        chat.emit('event', event());
+      }
       await f.backend.saveEvent('user123', '1002', event());
     }
     assert.equal(
@@ -333,8 +343,9 @@ test('a new broadcast connects and journals more than 10,000 events while SQLite
 
 test('reopening the collector replays a failed batch and skips a committed batch whose queue acknowledgement failed', async (t) => {
   const f = await fixture(t);
-  for (const id of ['alpha123', 'beta123'])
+  for (const id of ['alpha123', 'beta123']) {
     await f.backend.addStreamer(id, null);
+  }
   const alpha = f.store.getDatabase('alpha123');
   alpha.exec(
     "CREATE TRIGGER block_batch BEFORE INSERT ON events BEGIN SELECT RAISE(ABORT, 'blocked'); END",
@@ -344,8 +355,9 @@ test('reopening the collector replays a failed batch and skips a committed batch
   };
   const call = queue.call.bind(queue);
   t.mock.method(queue, 'call', (method: string, args?: unknown[]) => {
-    if (method === 'discardWrites')
+    if (method === 'discardWrites') {
       return Promise.reject(new Error('lost acknowledgement'));
+    }
     return call(method, args);
   });
   await Promise.all([
@@ -393,11 +405,12 @@ test('streamer workers isolate locked writes and recover automatically after a w
     [],
     async (id) => broadcastNo(id),
   );
-  for (const streamerId of ['alpha123', 'beta123'])
+  for (const streamerId of ['alpha123', 'beta123']) {
     assert.equal(
       (await f.call('POST', '/api/streamers', { streamerId })).statusCode,
       201,
     );
+  }
   await f.call('POST', '/api/collection/start');
   await flush();
   const alpha = f.chats.find((chat) => chat.streamerId === 'alpha123');
@@ -451,7 +464,9 @@ test('streamer workers isolate locked writes and recover automatically after a w
   const apply = alphaWorker.call.bind(alphaWorker);
   t.mock.method(alphaWorker, 'call', (method: string, args?: unknown[]) => {
     // Crash the worker after the queue commit and before the batch is applied.
-    if (method === 'applyQueuedWrites') alphaWorker.worker.postMessage(null);
+    if (method === 'applyQueuedWrites') {
+      alphaWorker.worker.postMessage(null);
+    }
     return apply(method, args);
   });
   alpha.emit('event', event());
@@ -710,11 +725,12 @@ test('API authentication, ID boundaries, registration, password encryption, SQLi
       id,
     );
   }
-  for (const id of ['Abc123', 'abcdefghijkl'])
+  for (const id of ['Abc123', 'abcdefghijkl']) {
     assert.equal(
       (await f.call('POST', '/api/streamers', { streamerId: id })).statusCode,
       201,
     );
+  }
   assert.equal(
     (await f.call('POST', '/api/streamers', { streamerId: 'abc123' }))
       .statusCode,
@@ -902,15 +918,17 @@ test('retention API validates days, preserves partial updates and registration s
       400,
     );
   }
-  for (const payload of [{}, { other: 30 }])
+  for (const payload of [{}, { other: 30 }]) {
     assert.equal(
       (await f.call('PATCH', '/api/streamers/user123', payload)).statusCode,
       400,
     );
-  for (const value of ['-1', 'NULL', '1.5', "'invalid'"])
+  }
+  for (const value of ['-1', 'NULL', '1.5', "'invalid'"]) {
     assert.throws(() =>
       f.store.settings.exec(`UPDATE streamers SET retention_days = ${value}`),
     );
+  }
   assert.throws(() =>
     f.store.updateStreamer('user123', {
       retentionDays: MAX_RETENTION_DAYS + 1,
@@ -1086,7 +1104,9 @@ test('retention protects resolving, collecting, retrying and asynchronous restar
   let resolveFirst: ((value: ReturnType<typeof channel>) => void) | undefined;
   let first = true;
   const f = await fixture(t, async () => {
-    if (!first) return channel();
+    if (!first) {
+      return channel();
+    }
     first = false;
     return new Promise((resolve) => {
       resolveFirst = resolve;
@@ -1321,7 +1341,9 @@ test('retention yields between broadcasts, rechecks registration, does not overl
 test('offline retry at 10 seconds, event routing, broadcast rollover, storage error', async (t) => {
   let calls = 0;
   const f = await fixture(t, async (id) => {
-    if (++calls === 1) throw new BroadcastOfflineError(id);
+    if (++calls === 1) {
+      throw new BroadcastOfflineError(id);
+    }
     return channel(calls === 2 ? '1001' : '1002');
   });
   await f.app.ready();
@@ -1451,7 +1473,9 @@ test('storage stop logs the pending write limit once and manual stop cancels the
   assert.ok(chat);
   const logged = t.mock.method(f.app.log, 'error', () => {});
   const message = event();
-  for (let index = 0; index < 10_002; index++) chat.emit('event', message);
+  for (let index = 0; index < 10_002; index++) {
+    chat.emit('event', message);
+  }
   await flush();
   assert.equal(f.collector.status(streamer).lastError?.code, 'STORAGE_ERROR');
   assert.equal(logged.mock.callCount(), 1);
@@ -1557,7 +1581,9 @@ test('collection retries after the settings worker exits during reconnect', {
   );
   const call = metadata.call.bind(metadata);
   t.mock.method(metadata, 'call', (method: string, args?: unknown[]) => {
-    if (method === 'getStreamer') metadata.worker.postMessage(null);
+    if (method === 'getStreamer') {
+      metadata.worker.postMessage(null);
+    }
     return call(method, args);
   });
   chat.transition('closed');
@@ -1597,7 +1623,7 @@ test('restricted authentication refreshes once and collects without a manual ret
       assert.ok(input.startsWith('https://live.sooplive.com/'));
       const cookie = new Headers(init.headers).get('cookie');
       cookies.push(cookie);
-      if (cookie === invalidCookie)
+      if (cookie === invalidCookie) {
         return Response.json({
           CHANNEL: {
             RESULT:
@@ -1609,6 +1635,7 @@ test('restricted authentication refreshes once and collects without a manual ret
             REASON: reason === 'loginRequired' ? 'login required' : '',
           },
         });
+      }
       return Response.json({
         CHANNEL: {
           RESULT: 1,
@@ -1703,8 +1730,9 @@ test('missing authenticated chat fields refresh once; unrelated channel errors k
           const cookie = new Headers(init.headers).get('cookie');
           cookies.push(cookie);
           liveRequests++;
-          if (liveRequests > 1 && failure === 'http')
+          if (liveRequests > 1 && failure === 'http') {
             return Response.json({}, { status: 503 });
+          }
           const response: Record<string, string | number> = {
             RESULT: 1,
             BNO: '1001',
@@ -1717,8 +1745,9 @@ test('missing authenticated chat fields refresh once; unrelated channel errors k
           if (
             liveRequests > 1 &&
             (cookie === 'AuthTicket=ticket-1' || failure === 'persistent')
-          )
+          ) {
             delete response[failure === 'FTK' ? 'FTK' : 'TK'];
+          }
           return Response.json({ CHANNEL: response });
         },
       );
@@ -1801,11 +1830,15 @@ test('restricted broadcasts wait for a new number; settings preserve the block a
             polls++;
             assert.equal(new Headers(init.headers).get('cookie'), null);
             assert.equal(init.body, undefined);
-            if (metadataFailure === 'http')
+            if (metadataFailure === 'http') {
               return new Response('', { status: 503 });
-            if (metadataFailure === 'json') return new Response('{');
-            if (metadataFailure === 'number')
+            }
+            if (metadataFailure === 'json') {
+              return new Response('{');
+            }
+            if (metadataFailure === 'number') {
               return Response.json({ broadNo: -1 });
+            }
             return broadcastNo === null
               ? new Response('')
               : Response.json({ broadNo: Number(broadcastNo) });
@@ -1825,7 +1858,7 @@ test('restricted broadcasts wait for a new number; settings preserve the block a
             return Response.json({ CHANNEL: { RESULT: denied ? 0 : 1 } });
           }
           liveRequests++;
-          if (denied && reason !== 'password')
+          if (denied && reason !== 'password') {
             return Response.json({
               CHANNEL: {
                 RESULT:
@@ -1837,6 +1870,7 @@ test('restricted broadcasts wait for a new number; settings preserve the block a
                 REASON: reason === 'loginRequired' ? 'login required' : '',
               },
             });
+          }
           return Response.json({
             CHANNEL: {
               RESULT: 1,
@@ -1936,7 +1970,9 @@ test('restricted broadcasts wait for a new number; settings preserve the block a
       t.mock.timers.tick(10_000);
       await flush();
       assert.equal(liveRequests, requestsPerConnection * 2 + 1);
-      if (reason !== 'password') expectedLogins.push('second-account');
+      if (reason !== 'password') {
+        expectedLogins.push('second-account');
+      }
       assert.deepEqual(logins, expectedLogins);
       assert.equal(passwords.at(-1), 'updated');
       assert.equal(
@@ -1979,17 +2015,27 @@ test('start APIs cancel a blocked poll, preserve broadcast history and keep conn
   const f = await fixture(
     t,
     async (id) => {
-      if (id === 'other123') return channel('1002');
-      if (++calls === 1) return channel();
-      if (denied) throw new RestrictedRoomError('adult');
+      if (id === 'other123') {
+        return channel('1002');
+      }
+      if (++calls === 1) {
+        return channel();
+      }
+      if (denied) {
+        throw new RestrictedRoomError('adult');
+      }
       return new Promise((resolve) => {
         resolveConnection = resolve;
       });
     },
     [],
     (id, signal) => {
-      if (id === 'other123') return Promise.resolve('1002');
-      if (++polls !== 3) return Promise.resolve(broadcastNo);
+      if (id === 'other123') {
+        return Promise.resolve('1002');
+      }
+      if (++polls !== 3) {
+        return Promise.resolve(broadcastNo);
+      }
       pollSignal = signal;
       return new Promise((_resolve, reject) => {
         signal.addEventListener('abort', () => reject(signal.reason), {
@@ -1999,8 +2045,9 @@ test('start APIs cancel a blocked poll, preserve broadcast history and keep conn
     },
   );
   t.mock.timers.enable({ apis: ['setTimeout'] });
-  for (const id of ['user123', 'other123'])
+  for (const id of ['user123', 'other123']) {
     await f.call('POST', '/api/streamers', { streamerId: id });
+  }
   await f.call('POST', '/api/collection/start');
   await flush();
   const blocked = f.chats.find((chat) => chat.streamerId === 'user123');
@@ -2074,8 +2121,12 @@ test('ordinary connection failures retry at 10 seconds; one restricted streamer 
   const f = await fixture(t, async (id) => {
     const count = (calls.get(id) ?? 0) + 1;
     calls.set(id, count);
-    if (id === 'denied1') throw new RestrictedRoomError('unknown');
-    if (count === 1) throw new Error('network error');
+    if (id === 'denied1') {
+      throw new RestrictedRoomError('unknown');
+    }
+    if (count === 1) {
+      throw new Error('network error');
+    }
     return channel();
   });
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -2099,7 +2150,9 @@ test('collecting stays connected until two consecutive offline checks succeed', 
   let polls = 0;
   const f = await fixture(t, undefined, [], async () => {
     polls++;
-    if (publicBroadcast instanceof Error) throw publicBroadcast;
+    if (publicBroadcast instanceof Error) {
+      throw publicBroadcast;
+    }
     return publicBroadcast;
   });
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -2182,7 +2235,9 @@ test('closing a collecting connection aborts its check and ignores a stale broad
   let polls = 0;
   const f = await fixture(t, undefined, [], async (_id, signal) => {
     polls++;
-    if (!holdCheck) return '1001';
+    if (!holdCheck) {
+      return '1001';
+    }
     pendingSignal = signal;
     return new Promise((resolve) => {
       signal.addEventListener('abort', () => resolve('1002'), { once: true });
@@ -2231,7 +2286,9 @@ test('stop and shutdown abort pending broadcast-number polls and release retry t
     },
     [],
     (_id, currentSignal) => {
-      if (++polls === 1) return Promise.resolve('1001');
+      if (++polls === 1) {
+        return Promise.resolve('1001');
+      }
       signal = currentSignal;
       return new Promise((_resolve, reject) => {
         currentSignal.addEventListener(
@@ -2425,7 +2482,9 @@ test('room password updates do not cancel an in-flight connection and are used a
   let finish: ((value: ReturnType<typeof channel>) => void) | undefined;
   const f = await fixture(t, async (_id, context) => {
     passwords.push(context.roomPassword);
-    if (passwords.length > 1) return channel();
+    if (passwords.length > 1) {
+      return channel();
+    }
     return new Promise((resolve) => {
       finish = resolve;
     });
@@ -2542,10 +2601,11 @@ test('the start API uses the updated streamer settings without fetching them aga
     f.backend,
     'getStreamer',
     (id: string, registeredOnly?: boolean) => {
-      if (registeredOnly === false)
+      if (registeredOnly === false) {
         return Promise.reject(
           new Error('unexpected follow-up settings lookup'),
         );
+      }
       return getStreamer(id, registeredOnly);
     },
   );
@@ -2772,9 +2832,12 @@ test('stop cancels an in-flight resolver without late events or reactivation', a
 
 test('unpaginated lists, archive retention, duplicate broadcast conflicts and cascade deletion', async (t) => {
   const f = await fixture(t);
-  for (const id of ['User123', 'other123']) f.store.addStreamer(id, null);
-  for (let i = 0; i < 205; i++)
+  for (const id of ['User123', 'other123']) {
+    f.store.addStreamer(id, null);
+  }
+  for (let i = 0; i < 205; i++) {
     f.store.saveEvent('User123', `${2000 + i}`, event('chatMessage', i + 1));
+  }
   assert.equal(
     (await f.call('GET', '/api/broadcasts/User123')).json().length,
     205,
@@ -2921,7 +2984,9 @@ test('SQLite and CSV exports preserve the snapshot, DB column names, JSON and ra
   );
   for (;;) {
     const next = await iterator.next();
-    if (next.done) break;
+    if (next.done) {
+      break;
+    }
     chunks.push(Buffer.from(next.value));
   }
   assert.equal(Buffer.concat(chunks).toString().split('\r\n').length - 2, 1);
@@ -2950,12 +3015,13 @@ test('SQLite and CSV exports preserve the snapshot, DB column names, JSON and ra
   const csvClose = once(cancelledCsv, 'close');
   cancelledCsv.destroy();
   await csvClose;
-  for (const format of ['json', 'sqlite'])
+  for (const format of ['json', 'sqlite']) {
     assert.equal(
       (await f.call('GET', `/api/broadcasts/1001/download?format=${format}`))
         .statusCode,
       400,
     );
+  }
 });
 
 test('SELECT API supports CTE/JOIN/aggregates and rejects mutations, multiple statements and duplicate names', async (t) => {
@@ -3010,8 +3076,9 @@ test('SELECT API supports CTE/JOIN/aggregates and rejects mutations, multiple st
     'SELECT e.broadcast_no, b.broadcast_no FROM events e JOIN broadcasts b USING(broadcast_no)',
     'SELECT * FROM nonexistent',
     'SELECT * FROM settings',
-  ])
+  ]) {
     assert.equal((await query(sql)).statusCode, 400, sql);
+  }
   assert.equal(f.store.findBroadcast('1001').event_count, 1);
   assert.equal(
     (await f.call('POST', '/api/query/absent123', { sql: 'SELECT 1' }))

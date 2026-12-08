@@ -36,14 +36,20 @@ export class StorageError extends ApiError {
 }
 
 export function storageErrorDetails(error: unknown): StorageErrorDetails {
-  if (error instanceof StorageError) return error.details;
-  if (error instanceof ApiError) return { statusCode: error.statusCode };
+  if (error instanceof StorageError) {
+    return error.details;
+  }
+  if (error instanceof ApiError) {
+    return { statusCode: error.statusCode };
+  }
   const details: StorageErrorDetails = {};
   if (error instanceof Error) {
-    if ('code' in error && typeof error.code === 'string')
+    if ('code' in error && typeof error.code === 'string') {
       details.errorCode = error.code;
-    if ('errcode' in error && typeof error.errcode === 'number')
+    }
+    if ('errcode' in error && typeof error.errcode === 'number') {
       details.sqliteCode = error.errcode;
+    }
   }
   return details;
 }

@@ -12,8 +12,9 @@ if (secretKey.length !== 32 || secretKey.toString('base64') !== encodedKey) {
   );
 }
 const port = Number(process.env.PORT ?? 3000);
-if (!Number.isInteger(port) || port < 1 || port > 65535)
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
   throw new Error('PORT는 1~65535 정수여야 합니다.');
+}
 const root = fileURLToPath(
   new URL(import.meta.url.endsWith('.ts') ? '../' : '../../', import.meta.url),
 );

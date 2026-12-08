@@ -101,11 +101,18 @@ export default function Streamers({
       roomPassword?: string | null;
       retentionDays?: number;
     } = {};
-    if (!editing) body.streamerId = id;
-    if (days !== undefined) body.retentionDays = days;
-    if (!editing && roomPassword) body.roomPassword = roomPassword;
-    if (editing && roomPassword !== (editing.roomPassword ?? ''))
+    if (!editing) {
+      body.streamerId = id;
+    }
+    if (days !== undefined) {
+      body.retentionDays = days;
+    }
+    if (!editing && roomPassword) {
+      body.roomPassword = roomPassword;
+    }
+    if (editing && roomPassword !== (editing.roomPassword ?? '')) {
       body.roomPassword = roomPassword || null;
+    }
     const saved = await action.run(
       () =>
         request<Streamer>(
@@ -126,8 +133,9 @@ export default function Streamers({
       operation === 'stop' &&
       !streamer &&
       !window.confirm('등록된 모든 스트리머의 수집을 중지할까요?')
-    )
+    ) {
       return;
+    }
     void action.run(
       () =>
         request(
@@ -142,8 +150,9 @@ export default function Streamers({
       !window.confirm(
         `${streamer.streamerId} 등록을 해제할까요? 수집은 중지되며 방송·채팅 기록은 보존됩니다.`,
       )
-    )
+    ) {
       return;
+    }
     void action.run(
       () =>
         request<void>(`/streamers/${encodeURIComponent(streamer.streamerId)}`, {
@@ -318,7 +327,9 @@ export default function Streamers({
         fullWidth
         maxWidth="sm"
         onClose={() => {
-          if (!action.busy) setOpen(false);
+          if (!action.busy) {
+            setOpen(false);
+          }
         }}
         open={open}
         slotProps={{

@@ -23,8 +23,9 @@ export {
 } from './types.ts';
 
 function validateRetentionDays(days: number) {
-  if (!Number.isSafeInteger(days) || days < 0 || days > MAX_RETENTION_DAYS)
+  if (!Number.isSafeInteger(days) || days < 0 || days > MAX_RETENTION_DAYS) {
     throw new ApiError(400, '채팅 보존 일수가 올바르지 않습니다.');
+  }
 }
 
 export const broadcastSchema = `
@@ -115,7 +116,9 @@ export function deleteStoredBroadcast(db: DatabaseSync, broadcastNo: string) {
   const deleted = db
     .prepare('DELETE FROM broadcasts WHERE broadcast_no = ?')
     .run(broadcastNo);
-  if (!deleted.changes) throw new ApiError(404, '방송을 찾을 수 없습니다.');
+  if (!deleted.changes) {
+    throw new ApiError(404, '방송을 찾을 수 없습니다.');
+  }
   // Readers may defer truncation; deleted pages remain reusable in the meantime.
   db.exec('PRAGMA busy_timeout = 0');
   try {
@@ -149,19 +152,22 @@ export class Store {
     const row = this.settings
       .prepare('SELECT * FROM streamers WHERE streamer_id = ?')
       .get(id) as Streamer | undefined;
-    if (!row || (registeredOnly && !row.registered))
+    if (!row || (registeredOnly && !row.registered)) {
       throw new ApiError(404, '스트리머를 찾을 수 없습니다.');
+    }
     return row;
   }
 
   prepareStreamer(id: string, retentionDays?: number) {
-    if (!/^[A-Za-z0-9]{6,12}$/.test(id))
+    if (!/^[A-Za-z0-9]{6,12}$/.test(id)) {
       throw new ApiError(400, '스트리머 ID가 올바르지 않습니다.');
+    }
     const previous = this.settings
       .prepare('SELECT * FROM streamers WHERE streamer_id = ?')
       .get(id) as Streamer | undefined;
-    if (previous?.registered)
+    if (previous?.registered) {
       throw new ApiError(409, '이미 등록된 스트리머입니다.');
+    }
     const canonical = previous?.streamer_id ?? id;
     const days = retentionDays ?? previous?.retention_days ?? 0;
     validateRetentionDays(days);
@@ -217,7 +223,9 @@ export class Store {
         'UPDATE streamers SET enabled = ?, updated_at = ? WHERE streamer_id = ? AND registered = 1 RETURNING *',
       )
       .get(Number(enabled), Date.now(), id) as Streamer | undefined;
-    if (!streamer) throw new ApiError(404, '스트리머를 찾을 수 없습니다.');
+    if (!streamer) {
+      throw new ApiError(404, '스트리머를 찾을 수 없습니다.');
+    }
     return streamer;
   }
 
@@ -243,7 +251,9 @@ export class Store {
     const row = this.settings
       .prepare('SELECT * FROM settings WHERE id = 1')
       .get();
-    if (!row || row.soop_username === null) return undefined;
+    if (!row || row.soop_username === null) {
+      return undefined;
+    }
     const decipher = createDecipheriv(
       'aes-256-gcm',
       this.secretKey,
@@ -323,11 +333,16 @@ export class Store {
       const row = this.getStreamerStore(streamer.streamer_id).findBroadcast(
         broadcastNo,
       );
-      if (row) matches.push(row);
+      if (row) {
+        matches.push(row);
+      }
     }
-    if (!matches.length) throw new ApiError(404, '방송을 찾을 수 없습니다.');
-    if (matches.length > 1)
+    if (!matches.length) {
+      throw new ApiError(404, '방송을 찾을 수 없습니다.');
+    }
+    if (matches.length > 1) {
       throw new ApiError(409, '여러 스트리머 DB에 같은 방송 번호가 있습니다.');
+    }
     return matches[0] as Broadcast;
   }
 
@@ -343,7 +358,9 @@ export class Store {
   }
 
   close() {
-    for (const store of this.databases.values()) store.close();
+    for (const store of this.databases.values()) {
+      store.close();
+    }
     this.databases.clear();
   }
 }
@@ -355,8 +372,9 @@ export class StreamerStore {
   private readonly event: ReturnType<DatabaseSync['prepare']>;
 
   constructor(dataDir: string, streamerId: string) {
-    if (!/^[A-Za-z0-9]{6,12}$/.test(streamerId))
+    if (!/^[A-Za-z0-9]{6,12}$/.test(streamerId)) {
       throw new ApiError(400, '스트리머 ID가 올바르지 않습니다.');
+    }
     this.streamerId = streamerId;
     mkdirSync(dataDir, { recursive: true });
     this.db = new DatabaseSync(join(dataDir, `${streamerId}.db`));
@@ -389,7 +407,9 @@ export class StreamerStore {
 
   saveEvent(broadcastNo: string, event: StoredEvent) {
     const data = JSON.stringify(event.data);
-    if (data === undefined) throw new Error('이벤트 데이터가 없습니다.');
+    if (data === undefined) {
+      throw new Error('이벤트 데이터가 없습니다.');
+    }
     this.transaction(() => this.insertEvent(broadcastNo, { ...event, data }));
   }
 
@@ -400,9 +420,14 @@ export class StreamerStore {
         .get(source);
       let lastId = Number(cursor?.last_id ?? 0);
       for (const { id, write } of entries) {
-        if (id <= lastId) continue;
-        if ('event' in write) this.insertEvent(write.broadcastNo, write.event);
-        else this.markEnded(write.broadcastNo, write.endedAt);
+        if (id <= lastId) {
+          continue;
+        }
+        if ('event' in write) {
+          this.insertEvent(write.broadcastNo, write.event);
+        } else {
+          this.markEnded(write.broadcastNo, write.endedAt);
+        }
         lastId = id;
       }
       // The cursor must survive a crash between this commit and the queue acknowledgement.
@@ -442,7 +467,9 @@ export class StreamerStore {
       action();
       this.db.exec('COMMIT');
     } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK');
+      }
       throw error;
     }
   }

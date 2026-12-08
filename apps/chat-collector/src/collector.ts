@@ -36,21 +36,29 @@ const lookupBroadcast: BroadcastLookup = async (id, signal) => {
     `https://api-channel.sooplive.com/v1.1/channel/${encodeURIComponent(id)}/home/section/broad`,
     { signal, headers: { accept: 'application/json' } },
   );
-  if (!response.ok) throw new Error('방송 정보 조회에 실패했습니다.');
+  if (!response.ok) {
+    throw new Error('방송 정보 조회에 실패했습니다.');
+  }
   const text = await response.text();
-  if (!text.trim()) return null;
+  if (!text.trim()) {
+    return null;
+  }
   const data: unknown = JSON.parse(text);
-  if (data === null) return null;
-  if (typeof data !== 'object' || !('broadNo' in data))
+  if (data === null) {
+    return null;
+  }
+  if (typeof data !== 'object' || !('broadNo' in data)) {
     throw new Error('방송 번호를 확인할 수 없습니다.');
+  }
   const number = data.broadNo;
   if (
     (typeof number === 'number' &&
       Number.isSafeInteger(number) &&
       number > 0) ||
     (typeof number === 'string' && /^[1-9]\d*$/.test(number))
-  )
+  ) {
     return String(number);
+  }
   throw new Error('방송 번호를 확인할 수 없습니다.');
 };
 
@@ -119,10 +127,14 @@ export class Collector {
       AbortSignal.timeout(10_000),
     ]);
     const request = { ...context, signal };
-    if (this.resolverOverride) return this.resolverOverride(id, request);
+    if (this.resolverOverride) {
+      return this.resolverOverride(id, request);
+    }
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
-      if (!this.credentials) return resolveNodeChannel(id, request);
+      if (!this.credentials) {
+        return resolveNodeChannel(id, request);
+      }
       if (!this.authentication) {
         const pending = authenticateNode(this.credentials, {
           signal: AbortSignal.any([
@@ -132,7 +144,9 @@ export class Collector {
         });
         this.authentication = pending;
         void pending.catch(() => {
-          if (this.authentication === pending) this.authentication = undefined;
+          if (this.authentication === pending) {
+            this.authentication = undefined;
+          }
         });
       }
       const pending = this.authentication;
@@ -151,9 +165,12 @@ export class Collector {
         if (
           this.authentication === pending &&
           (error instanceof AuthenticationError || refreshAuthentication)
-        )
+        ) {
           this.authentication = undefined;
-        if (attempt === 0 && refreshAuthentication) continue;
+        }
+        if (attempt === 0 && refreshAuthentication) {
+          continue;
+        }
         throw error;
       }
     }
@@ -200,7 +217,9 @@ export class Collector {
   }
 
   start(streamer: Streamer, lastBroadcastNo: string | null = null) {
-    if (this.closing) return;
+    if (this.closing) {
+      return;
+    }
     const previous = this.runners.get(streamer.streamer_id);
     if (
       previous?.active &&
@@ -242,10 +261,12 @@ export class Collector {
       resolveChannel: async (id, context) => {
         const channel = await this.resolve(id, context);
         context.signal.throwIfAborted();
-        if (!current())
+        if (!current()) {
           throw new DOMException('Connection cancelled', 'AbortError');
-        if (runner.lastBroadcastNo !== channel.broadcastNo)
+        }
+        if (runner.lastBroadcastNo !== channel.broadcastNo) {
           this.endBroadcast(runner);
+        }
         runner.broadcastNo = channel.broadcastNo;
         runner.lastBroadcastNo = channel.broadcastNo;
         return channel;
@@ -253,11 +274,15 @@ export class Collector {
     });
     runner.unsubscribe.push(
       runner.chat.on('event', (event) => {
-        if (!current() || !runner.broadcastNo) return;
+        if (!current() || !runner.broadcastNo) {
+          return;
+        }
         this.saveEvent(runner, event);
       }),
       runner.chat.on('protocolError', ({ error, raw }) => {
-        if (!current() || !runner.broadcastNo || !raw) return;
+        if (!current() || !runner.broadcastNo || !raw) {
+          return;
+        }
         this.saveEvent(runner, {
           type: 'protocolError',
           opcode: raw.opcode,
@@ -270,7 +295,9 @@ export class Collector {
         });
       }),
       runner.chat.on('stateChange', ({ current: state }) => {
-        if (!current()) return;
+        if (!current()) {
+          return;
+        }
         if (state === 'connected') {
           runner.state = 'collecting';
           runner.lastError = null;
@@ -282,44 +309,59 @@ export class Collector {
         }
       }),
       runner.chat.on('ended', ({ reason }) => {
-        if (!current()) return;
-        if (reason === 'offline') this.endBroadcast(runner);
+        if (!current()) {
+          return;
+        }
+        if (reason === 'offline') {
+          this.endBroadcast(runner);
+        }
         runner.broadcastNo = null;
         this.schedule(runner);
       }),
       runner.chat.on('error', () => {
-        if (current())
+        if (current()) {
           runner.lastError = {
             code: 'CONNECTION_ERROR',
             message: '채팅 연결에 오류가 발생했습니다.',
           };
+        }
       }),
     );
     this.runners.set(streamer.streamer_id, runner);
     this.cancelStartRetry(streamer.streamer_id);
-    if (previous?.active) void this.dispose(previous);
+    if (previous?.active) {
+      void this.dispose(previous);
+    }
     this.attempt(runner);
   }
 
   scheduleStartRetry(id: string) {
     const key = id.toLowerCase();
-    if (this.closing || this.startRetries.has(key)) return;
+    if (this.closing || this.startRetries.has(key)) {
+      return;
+    }
     const timer = setTimeout(async () => {
       try {
         const streamer = await this.store.getStreamer(id, false);
-        if (this.startRetries.get(key) !== timer) return;
+        if (this.startRetries.get(key) !== timer) {
+          return;
+        }
         if (
           streamer.registered &&
           streamer.enabled &&
           !this.runners.has(streamer.streamer_id)
-        )
+        ) {
           this.start(streamer);
+        }
         this.startRetries.delete(key);
       } catch (error) {
-        if (this.startRetries.get(key) !== timer) return;
+        if (this.startRetries.get(key) !== timer) {
+          return;
+        }
         this.startRetries.delete(key);
-        if (!(error instanceof ApiError && error.statusCode === 404))
+        if (!(error instanceof ApiError && error.statusCode === 404)) {
           this.scheduleStartRetry(id);
+        }
       }
     }, RETRY_INTERVAL_MS);
     this.startRetries.set(key, timer);
@@ -346,25 +388,39 @@ export class Collector {
   }
 
   private attempt(runner: Runner, confirmedBroadcastNo?: string) {
-    if (!runner.active || runner.storageFailed || runner.attempt) return;
+    if (!runner.active || runner.storageFailed || runner.attempt) {
+      return;
+    }
     const id = runner.streamer.streamer_id;
-    if (!runner.blockedBroadcastNo) runner.state = 'connecting';
+    if (!runner.blockedBroadcastNo) {
+      runner.state = 'connecting';
+    }
     let broadcastNo: string | null = null;
     runner.attempt = (async () => {
       broadcastNo = confirmedBroadcastNo ?? (await this.findBroadcast(runner));
-      if (!runner.active || runner.storageFailed) return;
-      if (runner.lastBroadcastNo !== broadcastNo) this.endBroadcast(runner);
+      if (!runner.active || runner.storageFailed) {
+        return;
+      }
+      if (runner.lastBroadcastNo !== broadcastNo) {
+        this.endBroadcast(runner);
+      }
       if (runner.blockedBroadcastNo) {
-        if (!broadcastNo || broadcastNo === runner.blockedBroadcastNo) return;
+        if (!broadcastNo || broadcastNo === runner.blockedBroadcastNo) {
+          return;
+        }
         runner.blockedBroadcastNo = null;
       }
-      if (!broadcastNo) throw new BroadcastOfflineError(id);
+      if (!broadcastNo) {
+        throw new BroadcastOfflineError(id);
+      }
       const targetBroadcastNo = broadcastNo;
       runner.state = 'connecting';
       let operation: StorageOperation = 'getStreamer';
       try {
         const streamer = await this.store.getStreamer(id);
-        if (!runner.active || runner.storageFailed) return;
+        if (!runner.active || runner.storageFailed) {
+          return;
+        }
         if (streamer.room_password !== runner.streamer.room_password) {
           operation = 'restart';
           await this.restart(id, runner);
@@ -377,8 +433,12 @@ export class Collector {
       await runner.chat.connect();
     })()
       .catch((error: unknown) => {
-        if (!runner.active || runner.storageFailed) return;
-        if (runner.blockedBroadcastNo) return;
+        if (!runner.active || runner.storageFailed) {
+          return;
+        }
+        if (runner.blockedBroadcastNo) {
+          return;
+        }
         runner.broadcastNo = null;
         if (error instanceof BroadcastOfflineError) {
           runner.state = 'waiting';
@@ -394,8 +454,9 @@ export class Collector {
                 ? `방송 접근이 제한되었습니다 (${error.reason}). 새 방송을 기다립니다.`
                 : '방송에 접속할 수 없습니다.',
           };
-          if (error instanceof RestrictedRoomError)
+          if (error instanceof RestrictedRoomError) {
             runner.blockedBroadcastNo = broadcastNo;
+          }
         }
       })
       .finally(() => {
@@ -411,8 +472,9 @@ export class Collector {
       runner.storageFailed ||
       runner.state !== 'collecting' ||
       !currentBroadcastNo
-    )
+    ) {
       return;
+    }
     const check = new AbortController();
     runner.check = check;
     runner.attempt = (async () => {
@@ -422,10 +484,14 @@ export class Collector {
         runner.offlineChecks = 0;
         return null;
       }
-      if (broadcastNo === null && ++runner.offlineChecks < 2) return null;
+      if (broadcastNo === null && ++runner.offlineChecks < 2) {
+        return null;
+      }
 
       await runner.chat.disconnect();
-      if (!runner.active || runner.storageFailed) return null;
+      if (!runner.active || runner.storageFailed) {
+        return null;
+      }
       this.endBroadcast(runner);
       return broadcastNo;
     })()
@@ -436,8 +502,11 @@ export class Collector {
       .then((broadcastNo) => {
         runner.check = undefined;
         runner.attempt = undefined;
-        if (broadcastNo === null || runner.storageFailed) this.schedule(runner);
-        else this.attempt(runner, broadcastNo);
+        if (broadcastNo === null || runner.storageFailed) {
+          this.schedule(runner);
+        } else {
+          this.attempt(runner, broadcastNo);
+        }
       });
   }
 
@@ -455,15 +524,18 @@ export class Collector {
     runner.writes.set(request, new Set([broadcastNo]));
     void request
       .catch((error: unknown) => {
-        if (runner.active)
+        if (runner.active) {
           this.failStorage(runner, broadcastNo, operation, error);
+        }
       })
       .finally(() => runner.writes.delete(request));
   }
 
   private endBroadcast(runner: Runner) {
     const broadcastNo = runner.lastBroadcastNo;
-    if (!broadcastNo) return;
+    if (!broadcastNo) {
+      return;
+    }
     runner.lastBroadcastNo = null;
     this.write(
       runner,
@@ -474,7 +546,9 @@ export class Collector {
   }
 
   private saveEvent(runner: Runner, event: StoredEvent) {
-    if (!runner.broadcastNo) return;
+    if (!runner.broadcastNo) {
+      return;
+    }
     this.write(
       runner,
       runner.broadcastNo,
@@ -488,15 +562,21 @@ export class Collector {
   }
 
   private schedule(runner: Runner) {
-    if (!runner.active || runner.timer || runner.attempt) return;
+    if (!runner.active || runner.timer || runner.attempt) {
+      return;
+    }
     const collecting =
       runner.state === 'collecting' && runner.broadcastNo !== null;
     runner.timer = setTimeout(
       () => {
         runner.timer = undefined;
-        if (runner.storageFailed) this.retryStorage(runner);
-        else if (collecting) this.checkBroadcast(runner);
-        else this.attempt(runner);
+        if (runner.storageFailed) {
+          this.retryStorage(runner);
+        } else if (collecting) {
+          this.checkBroadcast(runner);
+        } else {
+          this.attempt(runner);
+        }
       },
       collecting ? 30_000 : RETRY_INTERVAL_MS,
     );
@@ -507,9 +587,14 @@ export class Collector {
     runner.attempt = this.store
       .getStreamer(id, false)
       .then(async (streamer) => {
-        if (!runner.active || this.runners.get(id) !== runner) return;
-        if (streamer.registered && streamer.enabled) this.start(streamer);
-        else await this.detach(id);
+        if (!runner.active || this.runners.get(id) !== runner) {
+          return;
+        }
+        if (streamer.registered && streamer.enabled) {
+          this.start(streamer);
+        } else {
+          await this.detach(id);
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -521,7 +606,9 @@ export class Collector {
   private cancelPoll(runner: Runner) {
     runner.check?.abort();
     runner.offlineChecks = 0;
-    if (runner.timer) clearTimeout(runner.timer);
+    if (runner.timer) {
+      clearTimeout(runner.timer);
+    }
     runner.timer = undefined;
   }
 
@@ -535,8 +622,9 @@ export class Collector {
       this.closing ||
       this.runners.get(runner.streamer.streamer_id) !== runner ||
       runner.storageFailed
-    )
+    ) {
       return;
+    }
     // A replacement can fail after disconnecting the runner it was meant to replace.
     runner.active = true;
     runner.storageFailed = true;
@@ -562,14 +650,18 @@ export class Collector {
     runner.active = false;
     runner.controller.abort();
     this.cancelPoll(runner);
-    for (const off of runner.unsubscribe) off();
+    for (const off of runner.unsubscribe) {
+      off();
+    }
     await runner.chat.disconnect().catch(() => {});
     await Promise.allSettled([...runner.writes.keys()]);
   }
 
   private async detach(id: string) {
     const runner = this.runners.get(id);
-    if (!runner) return;
+    if (!runner) {
+      return;
+    }
     this.runners.delete(id);
     await this.dispose(runner);
   }
@@ -587,18 +679,29 @@ export class Collector {
     if (
       this.closing ||
       (expected && (expected !== previous || expected.storageFailed))
-    )
+    ) {
       return;
+    }
     this.restarting.set(canonical, (this.restarting.get(canonical) ?? 0) + 1);
     try {
-      if (previous?.active) await this.dispose(previous);
-      if (this.closing || this.runners.get(canonical) !== previous) return;
-      if (streamer.registered && streamer.enabled) this.start(streamer);
-      else this.runners.delete(canonical);
+      if (previous?.active) {
+        await this.dispose(previous);
+      }
+      if (this.closing || this.runners.get(canonical) !== previous) {
+        return;
+      }
+      if (streamer.registered && streamer.enabled) {
+        this.start(streamer);
+      } else {
+        this.runners.delete(canonical);
+      }
     } finally {
       const remaining = (this.restarting.get(canonical) ?? 1) - 1;
-      if (remaining) this.restarting.set(canonical, remaining);
-      else this.restarting.delete(canonical);
+      if (remaining) {
+        this.restarting.set(canonical, remaining);
+      } else {
+        this.restarting.delete(canonical);
+      }
     }
   }
 
@@ -613,7 +716,9 @@ export class Collector {
   async shutdown() {
     this.closing = true;
     this.authController.abort();
-    for (const timer of this.startRetries.values()) clearTimeout(timer);
+    for (const timer of this.startRetries.values()) {
+      clearTimeout(timer);
+    }
     this.startRetries.clear();
     await Promise.all([...this.runners.keys()].map((id) => this.stop(id)));
   }

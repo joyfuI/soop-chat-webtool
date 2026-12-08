@@ -106,7 +106,9 @@ LIMIT 100;`,
   }, [active]);
 
   const cancel = useCallback(() => {
-    if (!controller.current) return;
+    if (!controller.current) {
+      return;
+    }
     controller.current.abort();
     controller.current = null;
     setPending(false);
@@ -114,7 +116,9 @@ LIMIT 100;`,
   }, []);
   const targetChanged = useCallback(
     (value: string) => {
-      if (value === streamerId) return;
+      if (value === streamerId) {
+        return;
+      }
       cancel();
       setStreamerId(value);
       setRows(null);
@@ -125,11 +129,15 @@ LIMIT 100;`,
     [cancel, streamerId],
   );
   useEffect(() => {
-    if (missingTarget) targetChanged('');
+    if (missingTarget) {
+      targetChanged('');
+    }
   }, [missingTarget, targetChanged]);
   const execute = async (event: FormEvent) => {
     event.preventDefault();
-    if (controller.current) return;
+    if (controller.current) {
+      return;
+    }
     setError('');
     setNotice('');
     if (!streamerIdPattern.test(selectedStreamer) || !sql.trim()) {
@@ -147,10 +155,13 @@ LIMIT 100;`,
         `/query/${encodeURIComponent(selectedStreamer)}`,
         { method: 'POST', body: { sql }, signal: current.signal },
       );
-      if (!current.signal.aborted) setRows(result);
+      if (!current.signal.aborted) {
+        setRows(result);
+      }
     } catch (cause) {
-      if (!current.signal.aborted && visit.current === currentVisit)
+      if (!current.signal.aborted && visit.current === currentVisit) {
         setError(messageOf(cause));
+      }
     } finally {
       if (controller.current === current) {
         controller.current = null;
@@ -175,9 +186,13 @@ LIMIT 100;`,
   };
   const save = () => {
     const name = queryName.trim();
-    if (!name || !sql.trim()) return;
+    if (!name || !sql.trim()) {
+      return;
+    }
     const exists = saved.queries.some((query) => query.name === name);
-    if (exists && !window.confirm(`저장 쿼리 '${name}'을 덮어쓸까요?`)) return;
+    if (exists && !window.confirm(`저장 쿼리 '${name}'을 덮어쓸까요?`)) {
+      return;
+    }
     const query = { name, sql };
     const queries = exists
       ? saved.queries.map((item) => (item.name === name ? query : item))
@@ -188,20 +203,24 @@ LIMIT 100;`,
     }
   };
   const remove = () => {
-    if (!selected || !window.confirm(`저장 쿼리 '${selected}'을 삭제할까요?`))
+    if (!selected || !window.confirm(`저장 쿼리 '${selected}'을 삭제할까요?`)) {
       return;
+    }
     if (
       persist(
         saved.queries.filter((query) => query.name !== selected),
         '저장 쿼리를 삭제했습니다.',
       )
-    )
+    ) {
       setSelected('');
+    }
   };
   const columns = rows?.length ? Object.keys(rows[0] ?? {}) : [];
   const count = rows?.length ?? 0;
   const exportResult = () => {
-    if (!rows?.length) return;
+    if (!rows?.length) {
+      return;
+    }
     setError('');
     try {
       saveFile(

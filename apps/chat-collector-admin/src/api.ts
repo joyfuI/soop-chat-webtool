@@ -30,8 +30,9 @@ export const apiBaseUrl = (import.meta.env.VITE_COLLECTOR_API_URL ?? '')
 const apiKey = import.meta.env.VITE_COLLECTOR_API_KEY ?? '';
 
 export const configurationError = (() => {
-  if (!apiBaseUrl || !apiKey.trim())
+  if (!apiBaseUrl || !apiKey.trim()) {
     return 'VITE_COLLECTOR_API_URL과 VITE_COLLECTOR_API_KEY를 설정한 뒤 개발 서버를 재시작하거나 다시 빌드해 주세요.';
+  }
   try {
     const url = new URL(apiBaseUrl);
     if (
@@ -40,8 +41,9 @@ export const configurationError = (() => {
       url.password ||
       url.search ||
       url.hash
-    )
+    ) {
       return 'API 서버 주소는 사용자 정보·쿼리·해시 없는 HTTP(S) URL이어야 합니다.';
+    }
   } catch {
     return 'VITE_COLLECTOR_API_URL에 올바른 HTTP(S) 서버 주소를 설정해 주세요.';
   }
@@ -58,7 +60,9 @@ async function requestResponse(
   path: string,
   options: RequestOptions = {},
 ): Promise<Response> {
-  if (configurationError) throw new Error(configurationError);
+  if (configurationError) {
+    throw new Error(configurationError);
+  }
   const headers = new Headers({ Authorization: `Bearer ${apiKey}` });
   const init: RequestInit = {
     method: options.method ?? 'GET',
@@ -66,7 +70,9 @@ async function requestResponse(
     credentials: 'omit',
     cache: 'no-store',
   };
-  if (options.signal) init.signal = options.signal;
+  if (options.signal) {
+    init.signal = options.signal;
+  }
   if (options.body !== undefined) {
     headers.set('Content-Type', 'application/json');
     init.body = JSON.stringify(options.body);
@@ -75,7 +81,9 @@ async function requestResponse(
   try {
     response = await fetch(`${apiBaseUrl}/api${path}`, init);
   } catch (error) {
-    if (options.signal?.aborted) throw error;
+    if (options.signal?.aborted) {
+      throw error;
+    }
     throw new Error(
       'API 서버에 연결할 수 없습니다. 서버 주소와 CORS 설정을 확인해 주세요.',
     );
@@ -103,7 +111,9 @@ export async function request<T>(
   options: RequestOptions = {},
 ): Promise<T> {
   const response = await requestResponse(path, options);
-  if (response.status === 204) return undefined as T;
+  if (response.status === 204) {
+    return undefined as T;
+  }
   return response.json() as Promise<T>;
 }
 

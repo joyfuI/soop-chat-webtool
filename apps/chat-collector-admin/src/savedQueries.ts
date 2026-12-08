@@ -5,7 +5,9 @@ export function readSavedQueries(
   storage: Pick<Storage, 'getItem'>,
 ): SavedQuery[] {
   const raw = storage.getItem(savedQueriesKey);
-  if (raw === null) return [];
+  if (raw === null) {
+    return [];
+  }
   const value: unknown = JSON.parse(raw);
   if (
     !Array.isArray(value) ||
@@ -20,11 +22,13 @@ export function readSavedQueries(
         typeof query.sql !== 'string' ||
         !query.sql.trim(),
     )
-  )
+  ) {
     throw new Error('저장된 쿼리 형식이 올바르지 않습니다.');
+  }
   const queries = value as SavedQuery[];
-  if (new Set(queries.map((query) => query.name)).size !== queries.length)
+  if (new Set(queries.map((query) => query.name)).size !== queries.length) {
     throw new Error('저장된 쿼리 이름이 중복되어 있습니다.');
+  }
   return queries.map(({ name, sql }) => ({ name, sql }));
 }
 

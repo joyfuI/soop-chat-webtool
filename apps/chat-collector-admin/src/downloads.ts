@@ -13,7 +13,9 @@ function csvCell(value: unknown) {
 }
 
 export function toCsv(rows: readonly Record<string, unknown>[]) {
-  if (!rows.length) return '';
+  if (!rows.length) {
+    return '';
+  }
   const columns = Object.keys(rows[0] ?? {});
   return `\uFEFF${[
     columns.map(csvCell).join(','),

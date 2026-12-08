@@ -33,9 +33,13 @@ export function useResource<T>(
         setError('');
       }
     } catch (cause) {
-      if (!current.signal.aborted) setError(messageOf(cause));
+      if (!current.signal.aborted) {
+        setError(messageOf(cause));
+      }
     } finally {
-      if (controller.current === current) setLoading(false);
+      if (controller.current === current) {
+        setLoading(false);
+      }
     }
   }, [path]);
 
@@ -47,7 +51,9 @@ export function useResource<T>(
     // revision invalidates the visible resource after a successful mutation.
     void revision;
     const whenVisible = () => {
-      if (!document.hidden) void refresh();
+      if (!document.hidden) {
+        void refresh();
+      }
     };
     whenVisible();
     const timer = pollMs ? window.setInterval(whenVisible, pollMs) : undefined;
@@ -80,18 +86,24 @@ export function useAction(onChanged: () => void, active: boolean) {
     setSuccess('');
   };
   const run = async (action: () => Promise<unknown>, message: string) => {
-    if (pending.current) return false;
+    if (pending.current) {
+      return false;
+    }
     const currentVisit = visit.current;
     pending.current = true;
     setBusy(true);
     reset();
     try {
       await action();
-      if (active && visit.current === currentVisit) setSuccess(message);
+      if (active && visit.current === currentVisit) {
+        setSuccess(message);
+      }
       onChanged();
       return true;
     } catch (cause) {
-      if (active && visit.current === currentVisit) setError(messageOf(cause));
+      if (active && visit.current === currentVisit) {
+        setError(messageOf(cause));
+      }
       return false;
     } finally {
       pending.current = false;

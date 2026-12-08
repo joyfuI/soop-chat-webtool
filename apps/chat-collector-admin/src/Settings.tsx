@@ -26,11 +26,15 @@ export default function Settings({
   const [password, setPassword] = useState('');
   const incomplete = Boolean(username.trim()) !== Boolean(password);
   useEffect(() => {
-    if (resource.data) setUsername(resource.data.username ?? '');
+    if (resource.data) {
+      setUsername(resource.data.username ?? '');
+    }
   }, [resource.data?.username]);
   const save = async (event: FormEvent) => {
     event.preventDefault();
-    if (!resource.data || incomplete) return;
+    if (!resource.data || incomplete) {
+      return;
+    }
     const id = username.trim();
     if (
       await action.run(

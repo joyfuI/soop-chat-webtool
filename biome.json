@@ -16,7 +16,13 @@
     "trailingNewline": true,
     "useEditorconfig": true
   },
-  "linter": { "enabled": true, "rules": { "preset": "recommended" } },
+  "linter": {
+    "enabled": true,
+    "rules": {
+      "preset": "recommended",
+      "style": { "useBlockStatements": "warn" }
+    }
+  },
   "assist": {
     "enabled": true,
     "actions": {

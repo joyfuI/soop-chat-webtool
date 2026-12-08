@@ -44,9 +44,11 @@ const methods = new Set(
           'databasePath',
         ],
 );
-if (queue) store = new ChatQueue(dataDir);
-else if (streamerId) store = new StreamerStore(dataDir, streamerId);
-else {
+if (queue) {
+  store = new ChatQueue(dataDir);
+} else if (streamerId) {
+  store = new StreamerStore(dataDir, streamerId);
+} else {
   settings = new DatabaseSync(join(dataDir, '_settings.db'));
   initializeSettings(settings);
   store = new Store(settings, dataDir, Buffer.from(secretKey));
@@ -63,8 +65,9 @@ parentPort?.on('message', ({ id, method, args }) => {
     const execute = (
       store as unknown as Record<string, (...args: unknown[]) => unknown>
     )[method];
-    if (!methods.has(method) || typeof execute !== 'function')
+    if (!methods.has(method) || typeof execute !== 'function') {
       throw new ApiError(400, '허용되지 않은 DB 작업입니다.');
+    }
     const value = Reflect.apply(execute, store, args);
     parentPort?.postMessage({ id, ok: true, value });
   } catch (error) {

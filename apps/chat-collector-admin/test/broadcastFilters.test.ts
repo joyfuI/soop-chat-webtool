@@ -41,7 +41,10 @@ test('broadcast ranges overlap the selected local calendar day', () => {
       true,
     );
   } finally {
-    if (previousTimezone === undefined) delete process.env.TZ;
-    else process.env.TZ = previousTimezone;
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTimezone;
+    }
   }
 });

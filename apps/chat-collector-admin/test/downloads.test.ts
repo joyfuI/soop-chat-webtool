@@ -20,8 +20,11 @@ test('download timestamps use local calendar dates, two-digit years and 24-hour 
       '260927_2359',
     );
   } finally {
-    if (previousTimezone === undefined) delete process.env.TZ;
-    else process.env.TZ = previousTimezone;
+    if (previousTimezone === undefined) {
+      delete process.env.TZ;
+    } else {
+      process.env.TZ = previousTimezone;
+    }
   }
 });
 

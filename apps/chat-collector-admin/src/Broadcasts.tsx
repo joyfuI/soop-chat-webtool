@@ -68,8 +68,9 @@ export default function Broadcasts({
       !window.confirm(
         `${broadcast.streamer_id}의 방송 ${broadcast.broadcast_no}와 관련 채팅 이벤트를 영구 삭제할까요?`,
       )
-    )
+    ) {
       return;
+    }
     download.reset();
     void action.run(
       () =>

@@ -60,11 +60,14 @@ export class ChatQueue {
     );
     this.db.exec('BEGIN IMMEDIATE');
     try {
-      for (const write of writes)
+      for (const write of writes) {
         insert.run(streamerId, write.broadcastNo, serialize(write));
+      }
       this.db.exec('COMMIT');
     } catch (error) {
-      if (this.db.isTransaction) this.db.exec('ROLLBACK');
+      if (this.db.isTransaction) {
+        this.db.exec('ROLLBACK');
+      }
       throw error;
     }
   }

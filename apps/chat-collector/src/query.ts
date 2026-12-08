@@ -39,17 +39,26 @@ export function runDatabaseJob(
       error: Error | null,
       rows: Record<string, unknown>[] = [],
     ) => {
-      if (settled) return;
+      if (settled) {
+        return;
+      }
       settled = true;
       clearTimeout(timer);
       signal.removeEventListener('abort', abort);
       const complete = () => {
-        if (error) reject(error);
-        else resolve(rows);
+        if (error) {
+          reject(error);
+        } else {
+          resolve(rows);
+        }
       };
-      if (!worker.pid || worker.exitCode !== null || worker.signalCode !== null)
+      if (
+        !worker.pid ||
+        worker.exitCode !== null ||
+        worker.signalCode !== null
+      ) {
         complete();
-      else {
+      } else {
         worker.once('exit', complete);
         worker.kill('SIGKILL');
       }
@@ -89,8 +98,9 @@ export function runDatabaseJob(
       finish(new ApiError(500, '조회 워커를 실행할 수 없습니다.')),
     );
     worker.on('exit', () => {
-      if (!settled)
+      if (!settled) {
         finish(new ApiError(500, '조회 워커가 응답 없이 종료되었습니다.'));
+      }
     });
     worker.send(request);
   });

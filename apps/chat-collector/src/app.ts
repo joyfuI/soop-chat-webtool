@@ -55,12 +55,14 @@ export async function buildApp(options: {
   resolveChannel?: ChannelResolver;
   lookupBroadcast?: BroadcastLookup;
 }) {
-  if (!options.apiKey.trim())
+  if (!options.apiKey.trim()) {
     throw new Error('COLLECTOR_API_KEY를 설정해야 합니다.');
-  if (options.secretKey.length !== 32)
+  }
+  if (options.secretKey.length !== 32) {
     throw new Error(
       'COLLECTOR_SECRET_KEY는 Base64로 인코딩한 32바이트 키여야 합니다.',
     );
+  }
   mkdirSync(options.dataDir, { recursive: true });
   const app = Fastify({
     logger: options.logger
@@ -75,8 +77,9 @@ export async function buildApp(options: {
         if (
           !['http:', 'https:'].includes(url.protocol) ||
           url.origin !== origin
-        )
+        ) {
           throw new Error('CORS 출처는 경로 없는 HTTP(S) 출처여야 합니다.');
+        }
       }
       await app.register(cors, {
         origin: options.corsOrigins,
@@ -116,7 +119,9 @@ export async function buildApp(options: {
     ) => {
       const controller = new AbortController();
       const cancel = () => {
-        if (!reply.raw.writableFinished) controller.abort();
+        if (!reply.raw.writableFinished) {
+          controller.abort();
+        }
       };
       reply.raw.once('close', cancel);
       const job = execute(
@@ -135,31 +140,40 @@ export async function buildApp(options: {
     const cleanExpiredBroadcasts = async () => {
       const now = Date.now();
       for (const streamer of await store.listStreamers()) {
-        if (shutdown.signal.aborted) return;
-        if (streamer.retention_days === 0) continue;
+        if (shutdown.signal.aborted) {
+          return;
+        }
+        if (streamer.retention_days === 0) {
+          continue;
+        }
         try {
           const expired = await store.listExpiredBroadcasts(
             streamer.streamer_id,
             now - streamer.retention_days * DAY_MS,
           );
           for (const broadcast of expired) {
-            if (shutdown.signal.aborted) return;
+            if (shutdown.signal.aborted) {
+              return;
+            }
             if (
               !(await store.getStreamer(streamer.streamer_id, false)).registered
-            )
+            ) {
               break;
+            }
             if (
               !collector.canDeleteBroadcast(
                 streamer.streamer_id,
                 broadcast.broadcast_no,
               )
-            )
+            ) {
               continue;
+            }
             await store
               .deleteBroadcast(broadcast, shutdown.signal)
               .catch((error: unknown) => {
-                if (!(error instanceof ApiError && error.statusCode === 409))
+                if (!(error instanceof ApiError && error.statusCode === 409)) {
                   throw error;
+                }
               });
             await setImmediate();
           }
@@ -172,14 +186,18 @@ export async function buildApp(options: {
       }
     };
     const startRetentionCleanup = () => {
-      if (shutdown.signal.aborted) return;
+      if (shutdown.signal.aborted) {
+        return;
+      }
       retentionRun = cleanExpiredBroadcasts()
         .catch(() => {
           app.log.error('채팅 보존 기간 정리에 실패했습니다.');
         })
         .finally(() => {
           retentionRun = undefined;
-          if (shutdown.signal.aborted) return;
+          if (shutdown.signal.aborted) {
+            return;
+          }
           retentionTimer = setTimeout(startRetentionCleanup, DAY_MS);
           retentionTimer.unref();
         });
@@ -192,8 +210,9 @@ export async function buildApp(options: {
       const suppliedKey = createHash('sha256')
         .update(request.headers.authorization ?? '')
         .digest();
-      if (!timingSafeEqual(suppliedKey, expectedKey))
+      if (!timingSafeEqual(suppliedKey, expectedKey)) {
         throw new ApiError(401, 'API 인증에 실패했습니다.');
+      }
     });
     app.setErrorHandler<FastifyError>((error, _request, reply) => {
       const status =
@@ -213,9 +232,13 @@ export async function buildApp(options: {
     });
     app.addHook('preClose', async () => {
       shutdown.abort();
-      if (retentionTimer) clearTimeout(retentionTimer);
+      if (retentionTimer) {
+        clearTimeout(retentionTimer);
+      }
       await Promise.all([collector.shutdown(), retentionRun]);
-      for (const stream of streams) stream.destroy();
+      for (const stream of streams) {
+        stream.destroy();
+      }
       await Promise.allSettled([...jobs]);
     });
 
@@ -297,15 +320,19 @@ export async function buildApp(options: {
       const change = async (id: string) => {
         try {
           const streamer = await store.setEnabled(id, action === 'start');
-          if (action === 'start') collector.start(streamer);
-          else await collector.stop(streamer.streamer_id);
+          if (action === 'start') {
+            collector.start(streamer);
+          } else {
+            await collector.stop(streamer.streamer_id);
+          }
           return collector.status(streamer);
         } catch (error) {
           if (
             action === 'start' &&
             !(error instanceof ApiError && error.statusCode === 404)
-          )
+          ) {
             collector.scheduleStartRetry(id);
+          }
           throw error;
         }
       };
@@ -379,11 +406,12 @@ export async function buildApp(options: {
             broadcast.streamer_id,
             broadcast.broadcast_no,
           )
-        )
+        ) {
           throw new ApiError(
             409,
             '먼저 해당 스트리머의 수집을 중지해야 합니다.',
           );
+        }
         await requestJob(reply, (signal) =>
           store.deleteBroadcast(broadcast, signal),
         );
@@ -453,8 +481,11 @@ export async function buildApp(options: {
     );
 
     app.addHook('onReady', async () => {
-      for (const streamer of await store.listStreamers())
-        if (streamer.enabled) collector.start(streamer);
+      for (const streamer of await store.listStreamers()) {
+        if (streamer.enabled) {
+          collector.start(streamer);
+        }
+      }
       startRetentionCleanup();
     });
     return { app, store, collector };

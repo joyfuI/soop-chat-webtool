@@ -33,12 +33,15 @@ process.once('message', (request) => {
       ]);
       let select = false;
       db.setAuthorizer((action, _arg1, arg2) => {
-        if (action === constants.SQLITE_SELECT) select = true;
+        if (action === constants.SQLITE_SELECT) {
+          select = true;
+        }
         if (
           action === constants.SQLITE_FUNCTION &&
           arg2?.toLowerCase() === 'load_extension'
-        )
+        ) {
           return constants.SQLITE_DENY;
+        }
         return allowed.has(action)
           ? constants.SQLITE_OK
           : constants.SQLITE_DENY;
@@ -52,8 +55,9 @@ process.once('message', (request) => {
         throw new Error('단일 SELECT 문장만 사용할 수 있습니다.');
       }
       const columns = statement.columns().map((column) => column.name);
-      if (new Set(columns).size !== columns.length)
+      if (new Set(columns).size !== columns.length) {
         throw new Error('중복 컬럼명에는 SQL 별칭이 필요합니다.');
+      }
       statement.setReadBigInts(true);
       const rows = statement
         .all()
