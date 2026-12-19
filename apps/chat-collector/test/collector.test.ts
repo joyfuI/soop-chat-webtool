@@ -37,6 +37,10 @@ import {
 const headers = { authorization: 'Bearer test-api-key' };
 const key = Buffer.alloc(32, 7);
 const stores = new Set<AsyncStore>();
+const broadcastInfo = (broadcastNo = '1001') => ({
+  broadcastNo,
+  title: `방송 ${broadcastNo}`,
+});
 const channel = (broadcastNo = '1001') => ({
   broadcastNo,
   chatNo: '1',
@@ -131,7 +135,7 @@ async function fixture(
   t: TestContext,
   resolver: ChannelResolver | null = async () => channel(),
   corsOrigins: string[] = [],
-  lookupBroadcast: BroadcastLookup | null = async () => '1001',
+  lookupBroadcast: BroadcastLookup | null = async () => broadcastInfo(),
 ) {
   const dataDir = mkdtempSync(join(tmpdir(), 'collector-test-'));
   const chats: FakeChat[] = [];
@@ -288,7 +292,7 @@ test('a new broadcast connects and journals more than 10,000 events while SQLite
     t,
     async () => channel(broadcastNo),
     [],
-    async () => broadcastNo,
+    async () => broadcastInfo(broadcastNo),
   );
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await f.call('POST', '/api/streamers', { streamerId: 'user123' });
@@ -361,7 +365,7 @@ test('reopening the collector replays a failed batch and skips a committed batch
     return call(method, args);
   });
   await Promise.all([
-    f.backend.saveEvent('alpha123', '1001', event()),
+    f.backend.saveEvent('alpha123', '1001', event(), '복구할 방송'),
     f.backend.saveEvent('beta123', '1002', event()),
   ]);
   await f.backend.flush();
@@ -380,7 +384,9 @@ test('reopening the collector replays a failed batch and skips a committed batch
   const reopened = await f.open();
   await reopened.backend.flush();
   assert.equal(reopened.store.findBroadcast('1001').event_count, 1);
+  assert.equal(reopened.store.findBroadcast('1001').title, '복구할 방송');
   assert.equal(reopened.store.findBroadcast('1002').event_count, 1);
+  assert.equal(reopened.store.findBroadcast('1002').title, null);
   const journal = new DatabaseSync(join(f.dataDir, '_chat-queue.db'), {
     readOnly: true,
   });
@@ -403,7 +409,7 @@ test('streamer workers isolate locked writes and recover automatically after a w
     t,
     async (id) => channel(broadcastNo(id)),
     [],
-    async (id) => broadcastNo(id),
+    async (id) => broadcastInfo(broadcastNo(id)),
   );
   for (const streamerId of ['alpha123', 'beta123']) {
     assert.equal(
@@ -1525,7 +1531,7 @@ test('a restarted queue worker replays a committed batch and collection resumes 
     t,
     async () => channel(broadcastNo),
     [],
-    async () => broadcastNo,
+    async () => broadcastInfo(broadcastNo),
   );
   await f.call('POST', '/api/streamers', { streamerId: 'user123' });
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -1649,7 +1655,7 @@ test('restricted authentication refreshes once and collects without a manual ret
       });
     },
   );
-  const f = await fixture(t, null, [], async () => broadcastNo);
+  const f = await fixture(t, null, [], async () => broadcastInfo(broadcastNo));
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await f.call('PATCH', '/api/settings', {
     username: 'test-account',
@@ -2031,10 +2037,10 @@ test('start APIs cancel a blocked poll, preserve broadcast history and keep conn
     [],
     (id, signal) => {
       if (id === 'other123') {
-        return Promise.resolve('1002');
+        return Promise.resolve(broadcastInfo('1002'));
       }
       if (++polls !== 3) {
-        return Promise.resolve(broadcastNo);
+        return Promise.resolve(broadcastInfo(broadcastNo));
       }
       pollSignal = signal;
       return new Promise((_resolve, reject) => {
@@ -2153,7 +2159,7 @@ test('collecting stays connected until two consecutive offline checks succeed', 
     if (publicBroadcast instanceof Error) {
       throw publicBroadcast;
     }
-    return publicBroadcast;
+    return publicBroadcast === null ? null : broadcastInfo(publicBroadcast);
   });
   t.mock.timers.enable({ apis: ['setTimeout'] });
   await f.call('POST', '/api/streamers', { streamerId: 'user123' });
@@ -2198,6 +2204,70 @@ test('collecting stays connected until two consecutive offline checks succeed', 
   assert.equal(chat.connections, 1);
 });
 
+test('the first original broadcast title survives polling, reconnects and restarts', async (t) => {
+  let broadTitle = '첫 방송 🎙️';
+  const lookup = t.mock.method(globalThis, 'fetch', async () =>
+    Response.json({ broadNo: 1001, broadTitle, broadTitleTranslate: 'Live' }),
+  );
+  const f = await fixture(t, undefined, [], null);
+  t.mock.timers.enable({ apis: ['setTimeout'] });
+  await f.call('POST', '/api/streamers', { streamerId: 'user123' });
+  await f.call('POST', '/api/collection/start/user123');
+  await flush();
+  assert.equal(lookup.mock.callCount(), 1);
+  assert.equal(
+    (await f.call('GET', '/api/broadcasts')).json()[0].title,
+    broadTitle,
+  );
+
+  broadTitle = '변경된 제목';
+  t.mock.timers.tick(30_000);
+  await flush();
+  const [chat] = f.chats;
+  assert.ok(chat);
+  chat.emit('event', event());
+  chat.transition('closed');
+  t.mock.timers.tick(10_000);
+  await flush();
+  assert.equal(chat.connections, 2);
+  await f.call('POST', '/api/collection/stop/user123');
+  await f.call('POST', '/api/collection/start/user123');
+  await flush();
+  assert.equal(
+    (await f.call('GET', '/api/broadcasts/user123')).json()[0].title,
+    '첫 방송 🎙️',
+  );
+  await f.app.close();
+  const resumed = await f.open();
+  await resumed.app.ready();
+  await flush();
+  const row = resumed.store.findBroadcast('1001');
+  assert.equal(row.title, '첫 방송 🎙️');
+  assert.equal(row.event_count, 5);
+});
+
+test('missing, invalid or mismatched broadcast titles stay null without blocking chat', async (t) => {
+  let metadata: Record<string, unknown> = { broadNo: '1001' };
+  t.mock.method(globalThis, 'fetch', async () => Response.json(metadata));
+  let actual = '1001';
+  const f = await fixture(t, async () => channel(actual), [], null);
+  await f.call('POST', '/api/streamers', { streamerId: 'user123' });
+  for (const [no, data] of [
+    ['1001', { broadNo: '1001' }],
+    ['1001', { broadNo: '1001', broadTitle: '나중 제목' }],
+    ['1002', { broadNo: '1002', broadTitle: 42 }],
+    ['1003', { broadNo: '1002', broadTitle: '다른 방송' }],
+  ] as const) {
+    actual = no;
+    metadata = data;
+    await f.call('POST', '/api/collection/start/user123');
+    await flush();
+    await f.call('POST', '/api/collection/stop/user123');
+    assert.equal(f.store.findBroadcast(no).title, null);
+  }
+  assert.equal(f.store.findBroadcast('1001').event_count, 2);
+});
+
 test('collecting switches immediately when the public broadcast number changes', async (t) => {
   let broadcastNo = '1001';
   let polls = 0;
@@ -2207,7 +2277,7 @@ test('collecting switches immediately when the public broadcast number changes',
     [],
     async () => {
       polls++;
-      return broadcastNo;
+      return broadcastInfo(broadcastNo);
     },
   );
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -2226,6 +2296,8 @@ test('collecting switches immediately when the public broadcast number changes',
   assert.equal(status.state, 'collecting');
   assert.equal(status.broadcastNo, '1002');
   assert.ok(f.store.findBroadcast('1001').ended_at);
+  assert.equal(f.store.findBroadcast('1001').title, '방송 1001');
+  assert.equal(f.store.findBroadcast('1002').title, '방송 1002');
   assert.equal(f.store.findBroadcast('1002').event_count, 1);
 });
 
@@ -2236,11 +2308,13 @@ test('closing a collecting connection aborts its check and ignores a stale broad
   const f = await fixture(t, undefined, [], async (_id, signal) => {
     polls++;
     if (!holdCheck) {
-      return '1001';
+      return broadcastInfo();
     }
     pendingSignal = signal;
     return new Promise((resolve) => {
-      signal.addEventListener('abort', () => resolve('1002'), { once: true });
+      signal.addEventListener('abort', () => resolve(broadcastInfo('1002')), {
+        once: true,
+      });
     });
   });
   t.mock.timers.enable({ apis: ['setTimeout'] });
@@ -2287,7 +2361,7 @@ test('stop and shutdown abort pending broadcast-number polls and release retry t
     [],
     (_id, currentSignal) => {
       if (++polls === 1) {
-        return Promise.resolve('1001');
+        return Promise.resolve(broadcastInfo());
       }
       signal = currentSignal;
       return new Promise((_resolve, reject) => {
@@ -2903,10 +2977,32 @@ test('unpaginated lists, archive retention, duplicate broadcast conflicts and ca
   );
 });
 
-test('SQLite and CSV exports preserve the snapshot, DB column names, JSON and raw bytes', async (t) => {
+test('the first SQL query migrates a legacy broadcast DB and preserves its rows', async (t) => {
   const f = await fixture(t);
   f.store.addStreamer('user123', null);
   f.store.saveEvent('user123', '1001', event());
+  f.store
+    .getDatabase('user123')
+    .exec('ALTER TABLE broadcasts DROP COLUMN title');
+  f.store.close();
+  const result = await f.call('POST', '/api/query/user123', {
+    sql: 'SELECT broadcast_no, title, event_count FROM broadcasts',
+  });
+  assert.deepEqual(result.json(), [
+    { broadcast_no: '1001', title: null, event_count: 1 },
+  ]);
+  await f.call('POST', '/api/collection/start/user123');
+  await flush();
+  const row = f.store.findBroadcast('1001');
+  assert.equal(row.title, null);
+  assert.equal(row.event_count, 2);
+});
+
+test('SQLite and CSV exports preserve the snapshot, DB column names, JSON and raw bytes', async (t) => {
+  const f = await fixture(t);
+  f.store.addStreamer('user123', null);
+  await f.backend.saveEvent('user123', '1001', event(), '방송 제목');
+  await f.backend.waitForWrites('user123');
   f.store.saveEvent('user123', '1002', event('unknown'));
   const csv = await f.call('GET', '/api/broadcasts/1001/download?format=csv');
   assert.equal(csv.statusCode, 200);
@@ -2939,6 +3035,10 @@ test('SQLite and CSV exports preserve the snapshot, DB column names, JSON and ra
     assert.equal(
       db.prepare('SELECT broadcast_no FROM broadcasts').get()?.broadcast_no,
       '1001',
+    );
+    assert.equal(
+      db.prepare('SELECT title FROM broadcasts').get()?.title,
+      '방송 제목',
     );
     assert.deepEqual(
       Array.from(

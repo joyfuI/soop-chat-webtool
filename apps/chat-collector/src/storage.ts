@@ -36,6 +36,7 @@ export const broadcastSchema = `
     last_collected_at INTEGER NOT NULL,
     ended_at INTEGER,
     event_count INTEGER NOT NULL DEFAULT 0 CHECK (event_count >= 0),
+    title TEXT,
     CHECK (length(broadcast_no) > 0),
     CHECK (length(streamer_id) BETWEEN 6 AND 12
       AND streamer_id NOT GLOB '*[^A-Za-z0-9]*')
@@ -389,8 +390,18 @@ export class StreamerStore {
         ) STRICT;
       `,
       );
+      if (
+        !this.db
+          .prepare(
+            "SELECT 1 FROM pragma_table_info('broadcasts') WHERE name = 'title'",
+          )
+          .get()
+      ) {
+        this.db.exec('ALTER TABLE broadcasts ADD COLUMN title TEXT');
+      }
       this.broadcast = this.db.prepare(`
-        INSERT INTO broadcasts VALUES (?, ?, ?, ?, NULL, 1)
+        INSERT INTO broadcasts (broadcast_no, streamer_id, first_collected_at, last_collected_at, event_count, title)
+        VALUES (?, ?, ?, ?, 1, ?)
         ON CONFLICT(broadcast_no) DO UPDATE SET
           first_collected_at = MIN(first_collected_at, excluded.first_collected_at),
           last_collected_at = MAX(last_collected_at, excluded.last_collected_at),
@@ -424,7 +435,7 @@ export class StreamerStore {
           continue;
         }
         if ('event' in write) {
-          this.insertEvent(write.broadcastNo, write.event);
+          this.insertEvent(write.broadcastNo, write.event, write.title);
         } else {
           this.markEnded(write.broadcastNo, write.endedAt);
         }
@@ -443,12 +454,14 @@ export class StreamerStore {
   private insertEvent(
     broadcastNo: string,
     event: Omit<StoredEvent, 'data'> & { data: string },
+    title: string | null = null,
   ) {
     this.broadcast.run(
       broadcastNo,
       this.streamerId,
       event.receivedAt,
       event.receivedAt,
+      title,
     );
     this.event.run(
       broadcastNo,

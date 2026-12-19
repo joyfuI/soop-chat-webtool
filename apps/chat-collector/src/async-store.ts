@@ -343,7 +343,9 @@ export class AsyncStore {
   updateCredentials(username: string | null, password: string | null) {
     return this.read<void>('updateCredentials', username, password);
   }
-  databasePath(id: string) {
+  async databasePath(id: string) {
+    // A read-only query can be the first access to a database that needs migration.
+    await this.track(this.streamerWorker(id));
     return this.read<string>('databasePath', id);
   }
   listBroadcasts(id?: string) {
@@ -395,7 +397,12 @@ export class AsyncStore {
       cutoff,
     );
   }
-  saveEvent(id: string, no: string, event: StoredEvent) {
+  saveEvent(
+    id: string,
+    no: string,
+    event: StoredEvent,
+    title: string | null = null,
+  ) {
     try {
       const data = JSON.stringify(event.data);
       if (
@@ -410,6 +417,7 @@ export class AsyncStore {
       }
       return this.enqueue(id, {
         broadcastNo: no,
+        ...(title === null ? {} : { title }),
         event: {
           type: event.type,
           opcode: event.opcode,

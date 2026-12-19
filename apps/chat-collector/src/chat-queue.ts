@@ -7,7 +7,7 @@ import { configureDatabase } from './storage.ts';
 import type { StoredEvent } from './types.ts';
 
 export type QueuedWrite = { broadcastNo: string } & (
-  | { event: Omit<StoredEvent, 'data'> & { data: string } }
+  | { event: Omit<StoredEvent, 'data'> & { data: string }; title?: string }
   | { endedAt: number }
 );
 

@@ -26,10 +26,11 @@ const RETRY_INTERVAL_MS = 10_000;
 export type ChatFactory = (
   options: NodeSoopChatOptions,
 ) => Pick<SoopChat, 'connect' | 'disconnect' | 'on' | 'state'>;
+type BroadcastInfo = { broadcastNo: string; title: string | null };
 export type BroadcastLookup = (
   id: string,
   signal: AbortSignal,
-) => Promise<string | null>;
+) => Promise<BroadcastInfo | null>;
 
 const lookupBroadcast: BroadcastLookup = async (id, signal) => {
   const response = await fetch(
@@ -57,7 +58,11 @@ const lookupBroadcast: BroadcastLookup = async (id, signal) => {
       number > 0) ||
     (typeof number === 'string' && /^[1-9]\d*$/.test(number))
   ) {
-    return String(number);
+    const title = 'broadTitle' in data ? data.broadTitle : null;
+    return {
+      broadcastNo: String(number),
+      title: typeof title === 'string' && title.trim() ? title : null,
+    };
   }
   throw new Error('방송 번호를 확인할 수 없습니다.');
 };
@@ -74,6 +79,7 @@ type Runner = {
   chat: ReturnType<ChatFactory>;
   state: State;
   broadcastNo: string | null;
+  pendingBroadcast: BroadcastInfo | null;
   lastBroadcastNo: string | null;
   blockedBroadcastNo: string | null;
   lastError: { code: string; message: string } | null;
@@ -235,6 +241,7 @@ export class Collector {
       chat: undefined as unknown as ReturnType<ChatFactory>,
       state: 'waiting',
       broadcastNo: null,
+      pendingBroadcast: null,
       lastBroadcastNo,
       blockedBroadcastNo: null,
       lastError: null,
@@ -379,15 +386,15 @@ export class Collector {
       ...(check ? [check] : []),
       AbortSignal.timeout(10_000),
     ]);
-    const broadcastNo = await this.lookupBroadcast(
+    const broadcast = await this.lookupBroadcast(
       runner.streamer.streamer_id,
       signal,
     );
     signal.throwIfAborted();
-    return broadcastNo;
+    return broadcast;
   }
 
-  private attempt(runner: Runner, confirmedBroadcastNo?: string) {
+  private attempt(runner: Runner, confirmedBroadcast?: BroadcastInfo) {
     if (!runner.active || runner.storageFailed || runner.attempt) {
       return;
     }
@@ -397,7 +404,9 @@ export class Collector {
     }
     let broadcastNo: string | null = null;
     runner.attempt = (async () => {
-      broadcastNo = confirmedBroadcastNo ?? (await this.findBroadcast(runner));
+      const broadcast =
+        confirmedBroadcast ?? (await this.findBroadcast(runner));
+      broadcastNo = broadcast?.broadcastNo ?? null;
       if (!runner.active || runner.storageFailed) {
         return;
       }
@@ -430,6 +439,7 @@ export class Collector {
         this.failStorage(runner, targetBroadcastNo, operation, error);
         return;
       }
+      runner.pendingBroadcast = broadcast;
       await runner.chat.connect();
     })()
       .catch((error: unknown) => {
@@ -478,13 +488,13 @@ export class Collector {
     const check = new AbortController();
     runner.check = check;
     runner.attempt = (async () => {
-      const broadcastNo = await this.findBroadcast(runner, check.signal);
+      const broadcast = await this.findBroadcast(runner, check.signal);
       check.signal.throwIfAborted();
-      if (broadcastNo === currentBroadcastNo) {
+      if (broadcast?.broadcastNo === currentBroadcastNo) {
         runner.offlineChecks = 0;
         return null;
       }
-      if (broadcastNo === null && ++runner.offlineChecks < 2) {
+      if (broadcast === null && ++runner.offlineChecks < 2) {
         return null;
       }
 
@@ -493,19 +503,19 @@ export class Collector {
         return null;
       }
       this.endBroadcast(runner);
-      return broadcastNo;
+      return broadcast;
     })()
       .catch(() => {
         runner.offlineChecks = 0;
         return null;
       })
-      .then((broadcastNo) => {
+      .then((broadcast) => {
         runner.check = undefined;
         runner.attempt = undefined;
-        if (broadcastNo === null || runner.storageFailed) {
+        if (broadcast === null || runner.storageFailed) {
           this.schedule(runner);
         } else {
-          this.attempt(runner, broadcastNo);
+          this.attempt(runner, broadcast);
         }
       });
   }
@@ -549,6 +559,8 @@ export class Collector {
     if (!runner.broadcastNo) {
       return;
     }
+    const pending = runner.pendingBroadcast;
+    runner.pendingBroadcast = null;
     this.write(
       runner,
       runner.broadcastNo,
@@ -557,6 +569,7 @@ export class Collector {
         runner.streamer.streamer_id,
         runner.broadcastNo,
         event,
+        pending?.broadcastNo === runner.broadcastNo ? pending.title : null,
       ),
     );
   }
