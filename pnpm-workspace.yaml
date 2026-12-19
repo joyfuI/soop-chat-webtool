@@ -4,14 +4,14 @@ packages:
 catalog:
   soop-chat: ^0.8.1
   react: ^19.3.1
-  "@types/react": ^19.3.3
+  "@types/react": ^19.3.4
   react-dom: ^19.3.1
   "@types/react-dom": ^19.3.0
   "@mui/material": ^9.6.0
   "@mui/icons-material": ^9.6.0
   "@emotion/react": ^11.14.0
   "@emotion/styled": ^11.14.1
-  hono: ^4.13.23
+  hono: ^5.0.3
 allowBuilds:
   esbuild: true
   workerd: true

@@ -22,13 +22,13 @@
     "@mui/material": "catalog:",
     "notistack": "^3.0.2",
     "react": "catalog:",
-    "react-document-pip": "^1.3.1",
+    "react-document-pip": "^1.3.2",
     "react-dom": "catalog:",
     "soop-chat": "catalog:",
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@babel/core": "^8.1.5",
+    "@babel/core": "^8.1.8",
     "@joyfui/typescript-config": "workspace:*",
     "@rolldown/plugin-babel": "^0.3.2",
     "@types/babel__core": "^7.20.5",
@@ -37,6 +37,6 @@
     "@types/react-dom": "catalog:",
     "@vitejs/plugin-react": "^6.3.1",
     "babel-plugin-react-compiler": "^1.0.0",
-    "vite": "^8.4.1"
+    "vite": "^8.4.4"
   }
 }
