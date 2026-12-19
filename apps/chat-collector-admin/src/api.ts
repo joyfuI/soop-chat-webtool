@@ -11,6 +11,7 @@ export type Streamer = {
 export type Broadcast = {
   broadcast_no: string;
   streamer_id: string;
+  title: string | null;
   first_collected_at: number;
   last_collected_at: number;
   ended_at: number | null;

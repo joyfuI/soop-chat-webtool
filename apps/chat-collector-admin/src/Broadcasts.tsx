@@ -98,7 +98,7 @@ export default function Broadcasts({
   return (
     <Stack spacing={3}>
       <SectionHeading
-        description="등록 해제된 스트리머의 기록도 포함합니다."
+        description="제목은 최초 수집 시점 기준입니다. 등록 해제된 스트리머의 기록도 포함합니다."
         title="방송"
       >
         <Button
@@ -184,11 +184,20 @@ export default function Broadcasts({
         <TableContainer
           sx={{ borderTop: 1, borderBottom: 1, borderColor: 'divider' }}
         >
-          <Table aria-label="방송 목록" size="small" sx={{ minWidth: 1180 }}>
+          <Table
+            aria-label="방송 목록"
+            size="small"
+            sx={{
+              minWidth: 1180,
+              '& th, & td': { px: { xs: 0.75, xl: 2 } },
+              '& th': { whiteSpace: 'nowrap' },
+            }}
+          >
             <TableHead>
               <TableRow>
                 <TableCell>방송 번호</TableCell>
                 <TableCell>스트리머</TableCell>
+                <TableCell>방송 제목</TableCell>
                 <TableCell>최초 수집</TableCell>
                 <TableCell>최근 수집</TableCell>
                 <TableCell>종료 확인</TableCell>
@@ -214,6 +223,15 @@ export default function Broadcasts({
                       {broadcast.broadcast_no}
                     </TableCell>
                     <TableCell>{broadcast.streamer_id}</TableCell>
+                    <TableCell
+                      sx={{
+                        minWidth: 160,
+                        maxWidth: 320,
+                        overflowWrap: 'anywhere',
+                      }}
+                    >
+                      {broadcast.title ?? '—'}
+                    </TableCell>
                     <TableCell sx={{ whiteSpace: 'nowrap' }}>
                       {formatTime(broadcast.first_collected_at)}
                     </TableCell>
@@ -283,7 +301,7 @@ export default function Broadcasts({
                 ))}
               {!rows.length ? (
                 <TableRow>
-                  <TableCell align="center" colSpan={9} sx={{ py: 7 }}>
+                  <TableCell align="center" colSpan={10} sx={{ py: 7 }}>
                     {resource.loading
                       ? '불러오는 중입니다.'
                       : resource.error
