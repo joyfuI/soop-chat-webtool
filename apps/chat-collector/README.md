@@ -51,7 +51,7 @@ SQLite 연결과 쿼리는 전부 메인 스레드 밖에서 실행합니다. �
 
 ## Docker 실행
 
-앱 디렉토리의 `docker-compose.yaml`은 공식 `node:24-bookworm-slim` 이미지를 그대로 사용합니다. Dockerfile, 이미지 빌드, 별도 배포 폴더와 앱 빌드가 필요하지 않습니다. 컨테이너에서 pnpm 12.6.0과 잠금 파일에 지정된 워커의 운영 의존성을 설치한 뒤 `node src/index.ts`로 실행합니다.
+앱 디렉토리의 `compose.yaml`은 공식 `node:24-bookworm-slim` 이미지를 그대로 사용합니다. Dockerfile, 이미지 빌드, 별도 배포 폴더와 앱 빌드가 필요하지 않습니다. 컨테이너에서 pnpm 12.6.0과 잠금 파일에 지정된 워커의 운영 의존성을 설치한 뒤 `node src/index.ts`로 실행합니다.
 
 `apps/chat-collector/.env`가 없다면 `.env.example`을 복사하고 필수 키 두 개를 설정합니다. `apps/chat-collector` 디렉토리에서 다음 명령을 실행합니다.
 
