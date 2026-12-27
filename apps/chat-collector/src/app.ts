@@ -66,7 +66,13 @@ export async function buildApp(options: {
   mkdirSync(options.dataDir, { recursive: true });
   const app = Fastify({
     logger: options.logger
-      ? { redact: ['req.headers.authorization', 'req.body.password'] }
+      ? {
+          redact: [
+            'req.headers.authorization',
+            'req.body.password',
+            'req.body.regionProxyUrl',
+          ],
+        }
       : false,
     ajv: { customOptions: { removeAdditional: false, coerceTypes: false } },
   });
@@ -349,38 +355,54 @@ export async function buildApp(options: {
     }
 
     app.get('/api/settings', async () => store.getSettings());
-    app.patch<{ Body: { username: string | null; password: string | null } }>(
+    app.patch<{
+      Body:
+        | { username: string | null; password: string | null }
+        | { regionProxyUrl: string | null };
+    }>(
       '/api/settings',
       {
         schema: {
           body: {
             type: 'object',
-            additionalProperties: false,
-            required: ['username', 'password'],
-            properties: { username: {}, password: {} },
             oneOf: [
               {
+                additionalProperties: false,
+                required: ['username', 'password'],
                 properties: {
                   username: { type: 'string', minLength: 1, pattern: '\\S' },
                   password: { type: 'string', minLength: 1 },
                 },
               },
               {
+                additionalProperties: false,
+                required: ['username', 'password'],
                 properties: {
                   username: { type: 'null' },
                   password: { type: 'null' },
                 },
+              },
+              {
+                additionalProperties: false,
+                required: ['regionProxyUrl'],
+                properties: { regionProxyUrl: { type: ['string', 'null'] } },
               },
             ],
           },
         },
       },
       async (request) => {
-        await store.updateCredentials(
-          request.body.username?.trim() ?? null,
-          request.body.password,
-        );
-        await collector.reloadCredentials();
+        if ('regionProxyUrl' in request.body) {
+          await store.updateRegionProxy(
+            request.body.regionProxyUrl?.trim() ?? null,
+          );
+        } else {
+          await store.updateCredentials(
+            request.body.username?.trim() ?? null,
+            request.body.password,
+          );
+          await collector.reloadCredentials();
+        }
         return store.getSettings();
       },
     );

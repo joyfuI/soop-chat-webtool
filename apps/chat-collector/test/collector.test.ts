@@ -4,6 +4,7 @@ import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { dirname, join, resolve } from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
+import { text } from 'node:stream/consumers';
 import { type TestContext, test } from 'node:test';
 import { setImmediate, setTimeout } from 'node:timers/promises';
 import type { Worker } from 'node:worker_threads';
@@ -20,6 +21,7 @@ import {
   type SoopChatListener,
   type SoopEvent,
 } from 'soop-chat';
+import { MockAgent, ProxyAgent } from 'undici';
 
 import { buildApp } from '../src/app.ts';
 import type { AsyncStore } from '../src/async-store.ts';
@@ -715,6 +717,7 @@ test('API authentication, ID boundaries, registration, password encryption, SQLi
   assert.deepEqual((await f.call('GET', '/api/settings')).json(), {
     username: null,
     passwordConfigured: false,
+    regionProxyOrigin: null,
   });
   for (const id of [
     'abc12',
@@ -887,6 +890,165 @@ test('API authentication, ID boundaries, registration, password encryption, SQLi
   assert.throws(() => reopened.store.getCredentials());
   reopened.store.updateCredentials(null, null);
   assert.equal(reopened.store.getCredentials(), undefined);
+});
+
+test('region proxy migrates existing settings, stores plaintext and hides credentials', async (t) => {
+  const f = await fixture(t);
+  const account = { username: 'account', password: 'secret' };
+  await f.call('PATCH', '/api/settings', account);
+  f.store.settings.exec('ALTER TABLE settings DROP COLUMN region_proxy_url');
+  initializeSettings(f.store.settings);
+  assert.deepEqual(f.store.getCredentials(), account);
+  const regionProxyUrl = 'http://proxyuser:p%40ss@proxy.example:3128/';
+  const saved = await f.call('PATCH', '/api/settings', { regionProxyUrl });
+  assert.equal(saved.statusCode, 200);
+  assert.deepEqual(saved.json(), {
+    username: account.username,
+    passwordConfigured: true,
+    regionProxyOrigin: 'http://proxy.example:3128',
+  });
+  assert.deepEqual((await f.call('GET', '/api/settings')).json(), saved.json());
+  assert.deepEqual(f.store.getCredentials(), account);
+  for (const url of [
+    '',
+    'not a URL',
+    'socks://proxy',
+    'http://user:%xx@host',
+    'http://proxy/path',
+    'http://proxy?token=secret',
+    'http://proxy#x',
+    42,
+  ]) {
+    const response = await f.call('PATCH', '/api/settings', {
+      regionProxyUrl: url,
+    });
+    assert.equal(response.statusCode, 400);
+    assert.ok(!response.body.includes('secret'));
+  }
+  assert.equal(
+    (
+      await f.call('PATCH', '/api/settings', {
+        ...account,
+        regionProxyUrl: null,
+      })
+    ).statusCode,
+    400,
+  );
+  await f.call('PATCH', '/api/settings', { username: null, password: null });
+  await f.app.close();
+  const reopened = await f.open();
+  assert.equal(
+    reopened.store.settings
+      .prepare('SELECT region_proxy_url FROM settings')
+      .get()?.region_proxy_url,
+    regionProxyUrl,
+  );
+  assert.equal(reopened.store.getCredentials(), undefined);
+});
+
+test('only a region denial retries channel resolution through the proxy, with the same login and room password', async (t) => {
+  const proxy = new MockAgent();
+  proxy.disableNetConnect();
+  t.after(() => proxy.close());
+  const dispatch = t.mock.method(
+    ProxyAgent.prototype,
+    'dispatch',
+    proxy.dispatch.bind(proxy),
+  );
+  const live = proxy.get('https://live.sooplive.com');
+  const lookup = {
+    method: 'POST',
+    path: '/afreeca/player_live_api.php?bjid=user123',
+  };
+  const success = {
+    RESULT: 1,
+    BNO: '1001',
+    CHATNO: '1',
+    CHDOMAIN: 'localhost',
+    CHPT: 8000,
+    TK: 'ticket',
+    FTK: 'fan-ticket',
+  };
+  let result = 1;
+  let logins = 0;
+  let direct = 0;
+  t.mock.method(globalThis, 'fetch', async (input: string) => {
+    if (input.startsWith('https://api-channel.sooplive.com/')) {
+      return Response.json({ broadNo: 1001 });
+    }
+    if (input.startsWith('https://login.sooplive.com/')) {
+      logins++;
+      return Response.json(
+        { RESULT: 1 },
+        { headers: { 'set-cookie': 'AuthTicket=account-ticket; Path=/' } },
+      );
+    }
+    assert.ok(input.startsWith('https://live.sooplive.com/'));
+    direct++;
+    return Response.json({
+      CHANNEL: result === 1 ? success : { RESULT: result },
+    });
+  });
+  const f = await fixture(t, null, [], null);
+  const start = async () => {
+    await f.call('POST', '/api/collection/start/user123');
+    await flush();
+    return f.collector.status(f.store.getStreamer('user123'));
+  };
+  const regionProxyUrl = 'https://proxy.example:3128';
+  await f.call('POST', '/api/streamers', {
+    streamerId: 'user123',
+    roomPassword: 'room',
+  });
+  await f.call('PATCH', '/api/settings', { regionProxyUrl });
+  assert.equal((await start()).state, 'collecting');
+  await f.call('POST', '/api/collection/stop/user123');
+  result = -6;
+  assert.equal((await start()).lastError?.code, 'RESTRICTED_ROOM');
+  assert.equal(dispatch.mock.callCount(), 0);
+
+  result = -2;
+  live.intercept(lookup).reply(200, { CHANNEL: success });
+  assert.equal((await start()).state, 'collecting');
+  assert.equal(dispatch.mock.callCount(), 1);
+  await f.call('POST', '/api/collection/stop/user123');
+
+  await f.call('PATCH', '/api/settings', {
+    username: 'account',
+    password: 'secret',
+  });
+  const authenticated = {
+    ...lookup,
+    headers: { cookie: 'AuthTicket=account-ticket' },
+  };
+  const bodies: string[] = [];
+  live
+    .intercept(authenticated)
+    .reply(200, async ({ body }) => {
+      bodies.push(await text(body));
+      return { CHANNEL: { ...success, BPWD: 'Y' } };
+    })
+    .times(2);
+  assert.equal((await start()).state, 'collecting');
+  assert.match(bodies[0], /type=live&pwd=room/);
+  assert.match(bodies[1], /type=aid&pwd=room/);
+  assert.equal(logins, 1);
+  assert.equal(direct, 4);
+  assert.equal(dispatch.mock.callCount(), 3);
+
+  await f.call('POST', '/api/collection/stop/user123');
+  live.intercept(authenticated).reply(200, { CHANNEL: { RESULT: -2 } });
+  assert.equal((await start()).lastError?.code, 'RESTRICTED_ROOM');
+  assert.equal(logins, 1);
+  assert.equal(dispatch.mock.callCount(), 4);
+  proxy.assertNoPendingInterceptors();
+  const cleared = await f.call('PATCH', '/api/settings', {
+    regionProxyUrl: null,
+  });
+  assert.equal(cleared.json().regionProxyOrigin, null);
+  assert.equal(f.store.getRegionProxyUrl(), null);
+  assert.equal((await start()).lastError?.code, 'RESTRICTED_ROOM');
+  assert.equal(dispatch.mock.callCount(), 4);
 });
 
 test('retention API validates days, preserves partial updates and registration settings without reconnecting', async (t) => {

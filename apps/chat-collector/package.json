@@ -17,7 +17,8 @@
   "dependencies": {
     "@fastify/cors": "^11.4.3",
     "fastify": "^5.12.10",
-    "soop-chat": "catalog:"
+    "soop-chat": "catalog:",
+    "undici": "^8.13.1"
   },
   "devDependencies": {
     "@joyfui/typescript-config": "workspace:*",

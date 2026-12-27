@@ -71,6 +71,7 @@ Node의 내장 TypeScript 실행은 타입을 제거하고 실행하며 타입 �
 
 ## 수집 동작
 
+- 채팅방 정보는 먼저 직접 조회합니다. SOOP이 지역 제한(`region`)을 반환하고 프록시가 설정되어 있으면 해당 조회와 필요한 방 비밀번호 검증만 프록시로 다시 요청합니다. 방송 상태 조회, 계정 로그인, 채팅 WebSocket 연결에는 이 프록시를 사용하지 않습니다. 프록시에서도 지역 제한이 확인되면 해당 방송의 자동 접속을 중단합니다.
 - 영문·숫자 6~12자 ID로 등록하며 대소문자가 다른 같은 ID는 동일 대상으로 취급합니다. 등록만 하면 수집은 중지 상태입니다.
 - 시작 즉시 방송을 확인하고 미연결 상태에서는 10초 간격으로 재시도합니다. 수집 중에는 로그인 없이 공개 방송 상태를 30초 간격으로 확인합니다. 방송 없음이 두 번 연속 확인되면 종료를 기록하고 대기 상태로 전환합니다. 새 방송 번호가 확인되면 즉시 접속을 시도합니다. 조회 오류나 타임아웃은 연속 확인 횟수를 초기화하고 현재 연결을 유지합니다.
 - 방송별 첫 이벤트를 저장할 때 접속 직전 공개 방송 조회에서 받은 원문 제목(`broadTitle`)도 기록합니다. 조회한 방송 번호와 실제 접속한 방송 번호가 다르거나 유효한 제목이 없으면 `null`로 기록합니다. 같은 방송에서는 제목이 바뀌거나 수집을 다시 시작해도 최초 기록을 유지합니다.
@@ -122,7 +123,8 @@ Node의 내장 TypeScript 실행은 타입을 제거하고 실행하며 타입 �
 | POST   | `/api/collection/stop/:streamerId`                 | 개별 중지                                                                                                                  |
 | POST   | `/api/collection/start`                            | 현재 등록된 전체 대상 시작                                                                                                 |
 | POST   | `/api/collection/stop`                             | 전체 중지                                                                                                                  |
-| GET    | `/api/settings`                                    | `username`, `passwordConfigured`                                                                                           |
+| GET    | `/api/settings`                                    | `username`, `passwordConfigured`, `regionProxyOrigin` (인증 정보를 제외한 프록시 주소 또는 `null`) |
+| PATCH  | `/api/settings`                                    | `{ "regionProxyUrl": "http://proxy.example.com:3128" }`, `null`이면 해제. 계정과 별도 요청으로 변경 |
 | PATCH  | `/api/settings`                                    | `{ "username": "account", "password": "secret" }`, 둘 다 `null`이면 해제                                                   |
 | GET    | `/api/broadcasts`                                  | 등록 해제된 대상까지 포함한 전체 방송                                                                                      |
 | GET    | `/api/broadcasts/:streamerId`                      | 해당 스트리머의 전체 방송                                                                                                  |
@@ -176,7 +178,7 @@ SQLite 파일 생성과 CSV 읽기는 별도 프로세스에서 수행합니다.
 
 `data/_settings.db`:
 
-- `settings`: 단일 `id=1`, `soop_username`, `soop_password_ciphertext`, `soop_password_iv`, `soop_password_tag`, `updated_at`.
+- `settings`: 단일 `id=1`, `soop_username`, `soop_password_ciphertext`, `soop_password_iv`, `soop_password_tag`, `region_proxy_url`, `updated_at`. 기존 DB에는 시작 시 `region_proxy_url`을 추가합니다.
 - `streamers`: `streamer_id`(대소문자 무시 PK), `room_password`, `retention_days`(INTEGER, NOT NULL, 기본값 0, 0 이상), `registered`, `enabled`, `created_at`, `updated_at`.
 
 `data/<streamerId>.db`:
@@ -189,7 +191,7 @@ SQLite 파일 생성과 CSV 읽기는 별도 프로세스에서 수행합니다.
 
 시각은 UTC Unix epoch 밀리초, 방송 번호는 TEXT입니다. `ended_at`은 실제 종료 확인 시각으로 수동 중지·일시적 연결 끊김에는 설정하지 않습니다. 최초·최근 수집 시각은 이벤트 수신 시각이며 실제 방송 시작 시각과 다릅니다.
 
-계정 비밀번호만 AES-256-GCM으로 암호화합니다. 계정 ID·방 비밀번호는 평문, 인증 티켓은 메모리에만 보관합니다. `raw_flags`는 헤더의 두 자리 플래그이며 사용자 권한 플래그와는 다릅니다. `raw_payload`는 헤더를 제외한 본문의 원본 바이트로 다시 해석할 때 사용합니다.
+계정 비밀번호만 AES-256-GCM으로 암호화합니다. 계정 ID·방 비밀번호·인증 정보를 포함한 프록시 URL은 평문으로 저장합니다. 설정 DB와 백업에 대한 접근을 제한하세요. 인증 티켓은 메모리에만 보관합니다. `raw_flags`는 헤더의 두 자리 플래그이며 사용자 권한 플래그와는 다릅니다. `raw_payload`는 헤더를 제외한 본문의 원본 바이트로 다시 해석할 때 사용합니다.
 
 운영 DB의 쓰기 연결에는 `auto_vacuum=FULL`, `journal_mode=WAL`, `synchronous=FULL`, `foreign_keys=ON`, `busy_timeout=5000`, `wal_autocheckpoint=1000`을 적용합니다. 삭제 후 체크포인트는 활성 읽기를 기다리지 않고 시도하며, 지연된 공간은 읽기가 끝난 후 재사용·회수됩니다. 자동 삭제는 스트리머별 보존 일수에 따르며 용량에 따른 자동 삭제는 없습니다.
 

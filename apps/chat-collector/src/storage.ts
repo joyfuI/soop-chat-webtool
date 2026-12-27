@@ -83,6 +83,7 @@ export function initializeSettings(db: DatabaseSync) {
       soop_password_ciphertext BLOB,
       soop_password_iv BLOB,
       soop_password_tag BLOB,
+      region_proxy_url TEXT,
       updated_at INTEGER NOT NULL,
       CHECK (
         (soop_username IS NULL AND soop_password_ciphertext IS NULL
@@ -108,6 +109,15 @@ export function initializeSettings(db: DatabaseSync) {
       CHECK (registered = 1 OR enabled = 0)
     ) STRICT;
   `);
+  if (
+    !db
+      .prepare(
+        "SELECT 1 FROM pragma_table_info('settings') WHERE name = 'region_proxy_url'",
+      )
+      .get()
+  ) {
+    db.exec('ALTER TABLE settings ADD COLUMN region_proxy_url TEXT');
+  }
   db.prepare(
     'INSERT OR IGNORE INTO settings (id, updated_at) VALUES (1, ?)',
   ).run(Date.now());
@@ -240,12 +250,55 @@ export class Store {
 
   getSettings() {
     const row = this.settings
-      .prepare('SELECT soop_username FROM settings WHERE id = 1')
+      .prepare(
+        'SELECT soop_username, region_proxy_url FROM settings WHERE id = 1',
+      )
       .get();
     return {
       username: row?.soop_username ?? null,
       passwordConfigured: Boolean(row?.soop_username),
+      regionProxyOrigin:
+        typeof row?.region_proxy_url === 'string'
+          ? new URL(row.region_proxy_url).origin
+          : null,
     };
+  }
+
+  getRegionProxyUrl() {
+    const row = this.settings
+      .prepare('SELECT region_proxy_url FROM settings WHERE id = 1')
+      .get();
+    return typeof row?.region_proxy_url === 'string'
+      ? row.region_proxy_url
+      : null;
+  }
+
+  updateRegionProxy(url: string | null) {
+    if (url !== null) {
+      const proxy = URL.parse(url);
+      if (
+        !proxy ||
+        !/^https?:\/\/[^/?#\\\s]+\/?$/i.test(url) ||
+        proxy.port === '0' ||
+        (proxy.password && !proxy.username)
+      ) {
+        throw new ApiError(400, '프록시 서버의 HTTP(S) URL을 입력해 주세요.');
+      }
+      try {
+        decodeURIComponent(proxy.username);
+        decodeURIComponent(proxy.password);
+      } catch {
+        throw new ApiError(
+          400,
+          '프록시 인증 정보의 URL 인코딩을 확인해 주세요.',
+        );
+      }
+    }
+    this.settings
+      .prepare(
+        'UPDATE settings SET region_proxy_url = ?, updated_at = ? WHERE id = 1',
+      )
+      .run(url, Date.now());
   }
 
   getCredentials(): { username: string; password: string } | undefined {

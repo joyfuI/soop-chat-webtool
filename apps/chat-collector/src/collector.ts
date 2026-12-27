@@ -11,6 +11,7 @@ import {
   SoopChat,
   SoopChatError,
 } from 'soop-chat';
+import { ProxyAgent, fetch as proxyFetch } from 'undici';
 
 import type { AsyncStore } from './async-store.ts';
 import {
@@ -136,10 +137,39 @@ export class Collector {
     if (this.resolverOverride) {
       return this.resolverOverride(id, request);
     }
+    let usedProxy = false;
+    const resolveChannel = async (authentication?: SoopAuthentication) => {
+      const options = { ...request, authentication };
+      try {
+        return await resolveNodeChannel(id, options);
+      } catch (error) {
+        if (
+          !(error instanceof RestrictedRoomError) ||
+          error.reason !== 'region'
+        ) {
+          throw error;
+        }
+        const url = await this.store.getRegionProxyUrl();
+        signal.throwIfAborted();
+        if (!url) {
+          throw error;
+        }
+        usedProxy = true;
+        const dispatcher = new ProxyAgent(url);
+        try {
+          return await resolveNodeChannel(id, {
+            ...options,
+            fetch: (input, init) => proxyFetch(input, { ...init, dispatcher }),
+          });
+        } finally {
+          await dispatcher.destroy();
+        }
+      }
+    };
     for (let attempt = 0; ; attempt++) {
       signal.throwIfAborted();
       if (!this.credentials) {
-        return resolveNodeChannel(id, request);
+        return resolveChannel();
       }
       if (!this.authentication) {
         const pending = authenticateNode(this.credentials, {
@@ -159,12 +189,13 @@ export class Collector {
       try {
         const authentication = await pending;
         signal.throwIfAborted();
-        return await resolveNodeChannel(id, { ...request, authentication });
+        return await resolveChannel(authentication);
       } catch (error) {
         // ponytail: soop-chat이 인증 필드 누락 코드를 제공하면 메시지 비교를 대체한다.
         const refreshAuthentication =
           (error instanceof RestrictedRoomError &&
-            error.reason !== 'password') ||
+            error.reason !== 'password' &&
+            !(usedProxy && error.reason === 'region')) ||
           (error instanceof ChannelResolutionError &&
             error.message ===
               'SOOP live-info API omitted authenticated chat fields.');

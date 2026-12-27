@@ -264,6 +264,9 @@ importers:
       soop-chat:
         specifier: 'catalog:'
         version: 0.9.0
+      undici:
+        specifier: ^8.13.1
+        version: 8.13.1
     devDependencies:
       '@joyfui/typescript-config':
         specifier: workspace:*
