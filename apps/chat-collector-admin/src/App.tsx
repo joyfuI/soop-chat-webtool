@@ -1,6 +1,6 @@
 import CodeOutlined from '@mui/icons-material/CodeOutlined';
 import LiveTvOutlined from '@mui/icons-material/LiveTvOutlined';
-import ManageAccountsOutlined from '@mui/icons-material/ManageAccountsOutlined';
+import SettingsOutlined from '@mui/icons-material/SettingsOutlined';
 import StorageOutlined from '@mui/icons-material/StorageOutlined';
 import Alert from '@mui/material/Alert';
 import Box from '@mui/material/Box';
@@ -21,7 +21,7 @@ const tabs = [
   { label: '스트리머', icon: <StorageOutlined /> },
   { label: '방송', icon: <LiveTvOutlined /> },
   { label: 'SQL 조회', icon: <CodeOutlined /> },
-  { label: 'SOOP 계정', icon: <ManageAccountsOutlined /> },
+  { label: '설정', icon: <SettingsOutlined /> },
 ];
 
 export default function App() {

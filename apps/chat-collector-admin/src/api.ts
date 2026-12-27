@@ -19,7 +19,11 @@ export type Broadcast = {
   collecting: boolean;
 };
 
-export type Settings = { username: string | null; passwordConfigured: boolean };
+export type Settings = {
+  username: string | null;
+  passwordConfigured: boolean;
+  regionProxyOrigin: string | null;
+};
 
 export const streamerIdPattern = /^[A-Za-z0-9]{6,12}$/;
 export const maxRetentionDays = Math.floor(
