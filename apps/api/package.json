@@ -15,7 +15,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@hono/zod-validator": "^0.9.1",
+    "@hono/zod-validator": "^0.9.2",
     "hono": "catalog:",
     "soop-chat": "catalog:",
     "zod": "^4.6.7"
@@ -23,6 +23,6 @@
   "devDependencies": {
     "@joyfui/typescript-config": "workspace:*",
     "@types/node": "^26.6.12",
-    "wrangler": "^4.174.0"
+    "wrangler": "^4.177.0"
   }
 }
