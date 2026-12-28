@@ -31,6 +31,9 @@ export default function Settings({
       setUsername(resource.data.username ?? '');
     }
   }, [resource.data?.username]);
+  useEffect(() => {
+    setProxyUrl(resource.data?.regionProxyUrl ?? '');
+  }, [resource.data?.regionProxyUrl]);
   const save = async (event: FormEvent) => {
     event.preventDefault();
     if (!resource.data || incomplete) {
@@ -67,7 +70,7 @@ export default function Settings({
           : '지역 제한 프록시를 해제했습니다.',
       )
     ) {
-      setProxyUrl('');
+      setProxyUrl(regionProxyUrl ?? '');
     }
   };
 
@@ -160,38 +163,22 @@ export default function Settings({
           <Typography component="h2" variant="h6">
             지역 제한 프록시
           </Typography>
-          <Stack
-            direction="row"
-            spacing={2}
-            sx={{ justifyContent: 'space-between' }}
-          >
-            <Typography color="text.secondary" sx={{ flexShrink: 0 }}>
-              현재 프록시
-            </Typography>
-            <Typography sx={{ overflowWrap: 'anywhere' }}>
-              {resource.data
-                ? (resource.data.regionProxyOrigin ?? '설정 없음')
-                : '—'}
-            </Typography>
-          </Stack>
-          <Typography color="text.secondary">
+          <Alert severity="info">
             지역 제한으로 채팅방 정보를 받지 못한 경우에만 프록시로 다시
             조회합니다. 채팅 서버에는 직접 연결합니다.
-          </Typography>
-          <Divider />
+          </Alert>
           <Stack
             component="form"
             onSubmit={(event) => void saveProxy(event)}
             spacing={3}
           >
             <TextField
-              autoComplete="new-password"
-              disabled={action.busy}
+              autoComplete="off"
+              disabled={action.busy || !resource.data}
               helperText="HTTP 또는 HTTPS 프록시 URL을 입력해 주세요. 비우고 저장하면 프록시가 해제됩니다."
               label="프록시 URL"
               onChange={(event) => setProxyUrl(event.target.value)}
               placeholder="http://user:password@proxy.example.com:3128"
-              type="password"
               value={proxyUrl}
             />
             <Button

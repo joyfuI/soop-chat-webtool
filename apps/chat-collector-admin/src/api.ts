@@ -22,7 +22,7 @@ export type Broadcast = {
 export type Settings = {
   username: string | null;
   passwordConfigured: boolean;
-  regionProxyOrigin: string | null;
+  regionProxyUrl: string | null;
 };
 
 export const streamerIdPattern = /^[A-Za-z0-9]{6,12}$/;
