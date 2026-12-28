@@ -354,7 +354,10 @@ export async function buildApp(options: {
       );
     }
 
-    app.get('/api/settings', async () => store.getSettings());
+    app.get('/api/settings', async (_request, reply) => {
+      reply.header('Cache-Control', 'no-store');
+      return store.getSettings();
+    });
     app.patch<{
       Body:
         | { username: string | null; password: string | null }
@@ -391,7 +394,8 @@ export async function buildApp(options: {
           },
         },
       },
-      async (request) => {
+      async (request, reply) => {
+        reply.header('Cache-Control', 'no-store');
         if ('regionProxyUrl' in request.body) {
           await store.updateRegionProxy(
             request.body.regionProxyUrl?.trim() ?? null,

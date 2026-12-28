@@ -717,7 +717,7 @@ test('API authentication, ID boundaries, registration, password encryption, SQLi
   assert.deepEqual((await f.call('GET', '/api/settings')).json(), {
     username: null,
     passwordConfigured: false,
-    regionProxyOrigin: null,
+    regionProxyUrl: null,
   });
   for (const id of [
     'abc12',
@@ -892,7 +892,7 @@ test('API authentication, ID boundaries, registration, password encryption, SQLi
   assert.equal(reopened.store.getCredentials(), undefined);
 });
 
-test('region proxy migrates existing settings, stores plaintext and hides credentials', async (t) => {
+test('region proxy migrates existing settings and returns the saved URL for editing', async (t) => {
   const f = await fixture(t);
   const account = { username: 'account', password: 'secret' };
   await f.call('PATCH', '/api/settings', account);
@@ -902,12 +902,15 @@ test('region proxy migrates existing settings, stores plaintext and hides creden
   const regionProxyUrl = 'http://proxyuser:p%40ss@proxy.example:3128/';
   const saved = await f.call('PATCH', '/api/settings', { regionProxyUrl });
   assert.equal(saved.statusCode, 200);
+  assert.equal(saved.headers['cache-control'], 'no-store');
   assert.deepEqual(saved.json(), {
     username: account.username,
     passwordConfigured: true,
-    regionProxyOrigin: 'http://proxy.example:3128',
+    regionProxyUrl,
   });
-  assert.deepEqual((await f.call('GET', '/api/settings')).json(), saved.json());
+  const settings = await f.call('GET', '/api/settings');
+  assert.equal(settings.headers['cache-control'], 'no-store');
+  assert.deepEqual(settings.json(), saved.json());
   assert.deepEqual(f.store.getCredentials(), account);
   for (const url of [
     '',
@@ -1045,8 +1048,8 @@ test('only a region denial retries channel resolution through the proxy, with th
   const cleared = await f.call('PATCH', '/api/settings', {
     regionProxyUrl: null,
   });
-  assert.equal(cleared.json().regionProxyOrigin, null);
-  assert.equal(f.store.getRegionProxyUrl(), null);
+  assert.equal(cleared.statusCode, 200);
+  assert.equal(cleared.json().regionProxyUrl, null);
   assert.equal((await start()).lastError?.code, 'RESTRICTED_ROOM');
   assert.equal(dispatch.mock.callCount(), 4);
 });

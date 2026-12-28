@@ -149,13 +149,13 @@ export class Collector {
         ) {
           throw error;
         }
-        const url = await this.store.getRegionProxyUrl();
+        const { regionProxyUrl } = await this.store.getSettings();
         signal.throwIfAborted();
-        if (!url) {
+        if (!regionProxyUrl) {
           throw error;
         }
         usedProxy = true;
-        const dispatcher = new ProxyAgent(url);
+        const dispatcher = new ProxyAgent(regionProxyUrl);
         try {
           return await resolveNodeChannel(id, {
             ...options,

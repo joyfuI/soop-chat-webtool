@@ -123,7 +123,7 @@ Node의 내장 TypeScript 실행은 타입을 제거하고 실행하며 타입 �
 | POST   | `/api/collection/stop/:streamerId`                 | 개별 중지                                                                                                                  |
 | POST   | `/api/collection/start`                            | 현재 등록된 전체 대상 시작                                                                                                 |
 | POST   | `/api/collection/stop`                             | 전체 중지                                                                                                                  |
-| GET    | `/api/settings`                                    | `username`, `passwordConfigured`, `regionProxyOrigin` (인증 정보를 제외한 프록시 주소 또는 `null`) |
+| GET    | `/api/settings`                                    | `username`, `passwordConfigured`, `regionProxyUrl` (인증 정보를 포함한 전체 URL 또는 `null`) |
 | PATCH  | `/api/settings`                                    | `{ "regionProxyUrl": "http://proxy.example.com:3128" }`, `null`이면 해제. 계정과 별도 요청으로 변경 |
 | PATCH  | `/api/settings`                                    | `{ "username": "account", "password": "secret" }`, 둘 다 `null`이면 해제                                                   |
 | GET    | `/api/broadcasts`                                  | 등록 해제된 대상까지 포함한 전체 방송                                                                                      |

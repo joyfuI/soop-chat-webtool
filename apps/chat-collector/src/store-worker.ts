@@ -39,7 +39,6 @@ const methods = new Set(
           'setEnabled',
           'removeStreamer',
           'getSettings',
-          'getRegionProxyUrl',
           'updateRegionProxy',
           'getCredentials',
           'updateCredentials',

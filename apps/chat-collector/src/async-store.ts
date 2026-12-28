@@ -337,9 +337,6 @@ export class AsyncStore {
   getSettings() {
     return this.read<ReturnType<Store['getSettings']>>('getSettings');
   }
-  getRegionProxyUrl() {
-    return this.read<string | null>('getRegionProxyUrl');
-  }
   updateRegionProxy(url: string | null) {
     return this.read<void>('updateRegionProxy', url);
   }

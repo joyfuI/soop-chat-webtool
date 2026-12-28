@@ -257,20 +257,9 @@ export class Store {
     return {
       username: row?.soop_username ?? null,
       passwordConfigured: Boolean(row?.soop_username),
-      regionProxyOrigin:
-        typeof row?.region_proxy_url === 'string'
-          ? new URL(row.region_proxy_url).origin
-          : null,
+      regionProxyUrl:
+        typeof row?.region_proxy_url === 'string' ? row.region_proxy_url : null,
     };
-  }
-
-  getRegionProxyUrl() {
-    const row = this.settings
-      .prepare('SELECT region_proxy_url FROM settings WHERE id = 1')
-      .get();
-    return typeof row?.region_proxy_url === 'string'
-      ? row.region_proxy_url
-      : null;
   }
 
   updateRegionProxy(url: string | null) {
